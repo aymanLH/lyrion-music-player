@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Context.CLIPBOARD_SERVICE
 import android.content.IntentSender
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.util.Log
 import com.dn0ne.player.app.domain.metadata.Metadata
 import com.dn0ne.player.app.domain.result.DataError
@@ -124,17 +126,15 @@ class MetadataWriterImpl(
                 MediaScannerConnection.scanFile(context, arrayOf(track.data), null, null)
                 return Result.Success(Unit)
             } catch (e: SecurityException) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val recoverableSecurityException = e as?
-                            RecoverableSecurityException ?: throw NoWritePermissionsException(e.message, e)
+                // MediaStore doesn't let apps write media items they don't own.
+                // Ask the user for write access to this file and let the caller
+                // retry once it's granted. On Android 11+ a plain
+                // RecoverableSecurityException is not guaranteed, so the request
+                // has to be created explicitly.
+                val intentSender = getWritePermissionIntentSender(e, track.uri)
+                    ?: throw NoWritePermissionsException(e.message, e)
 
-                    val intentSender =
-                        recoverableSecurityException.userAction.actionIntent.intentSender
-
-                    onSecurityError(intentSender)
-                } else {
-                    throw NoWritePermissionsException(e.message, e)
-                }
+                onSecurityError(intentSender)
             }
 
             return Result.Error(DataError.Local.NoWritePermission)
@@ -198,5 +198,29 @@ class MetadataWriterImpl(
             // every exit path, not only the success path.
             file?.delete()
         }
+    }
+
+    /**
+     * Builds the system consent prompt that grants this app write access to
+     * [uri], or returns null when the platform offers no way to ask.
+     */
+    private fun getWritePermissionIntentSender(
+        e: SecurityException,
+        uri: Uri
+    ): IntentSender? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                MediaStore.createWriteRequest(context.contentResolver, listOf(uri))
+            }.getOrNull()?.let { return it.intentSender }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return (e as? RecoverableSecurityException)
+                ?.userAction
+                ?.actionIntent
+                ?.intentSender
+        }
+
+        return null
     }
 }

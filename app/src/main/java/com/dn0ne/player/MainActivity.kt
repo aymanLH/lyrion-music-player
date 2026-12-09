@@ -1,6 +1,7 @@
 package com.dn0ne.player
 
 import android.Manifest
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentSender
@@ -23,7 +24,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
@@ -121,30 +121,69 @@ class MainActivity : ComponentActivity() {
         var notificationPermissionRequested = false
 
         var isWritePermissionGranted = checkWritePermission()
+        var trackToMetadataPair: Pair<Track, Metadata>? = null
+
+        // Writes the metadata of the track that was waiting for write access
+        // and resumes playback if it was the current track.
+        fun writePendingMetadata(track: Track, metadata: Metadata) {
+            val metadataWriter: MetadataWriter = get()
+
+            val result = metadataWriter.writeMetadata(
+                track = track,
+                metadata = metadata,
+                onSecurityError = {}
+            )
+
+            if (result is Result.Success) {
+                resumeAfterMetadataWrite?.invoke()
+            }
+            resumeAfterMetadataWrite = null
+
+            checkMetadataWriteResult(result)
+        }
+
+        fun cancelPendingMetadataWrite() {
+            trackToMetadataPair = null
+            resumeAfterMetadataWrite = null
+            lifecycleScope.launch {
+                SnackbarController.sendEvent(
+                    SnackbarEvent(
+                        message = R.string.write_permission_denied
+                    )
+                )
+            }
+        }
+
         val requestWritePermissionLauncher =
             registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
                 isWritePermissionGranted = isGranted
+
+                val pending = trackToMetadataPair
+                trackToMetadataPair = null
+
+                if (pending == null) return@registerForActivityResult
+
+                if (!isGranted) {
+                    cancelPendingMetadataWrite()
+                    return@registerForActivityResult
+                }
+
+                writePendingMetadata(pending.first, pending.second)
             }
 
-        var trackToMetadataPair: Pair<Track, Metadata>? = null
         val requestOneTimeWritePermissionLauncher =
-            registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-                trackToMetadataPair?.let {
-                    val metadataWriter: MetadataWriter = get()
+            registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { activityResult ->
+                val pending = trackToMetadataPair
+                trackToMetadataPair = null
 
-                    val result = metadataWriter.writeMetadata(
-                        track = it.first,
-                        metadata = it.second,
-                        onSecurityError = { println("SECURITY EXCEPTION OCCURRED") }
-                    )
+                if (pending == null) return@registerForActivityResult
 
-                    if (result is Result.Success) {
-                        resumeAfterMetadataWrite?.invoke()
-                    }
-                    resumeAfterMetadataWrite = null
-
-                    checkMetadataWriteResult(result)
+                if (activityResult.resultCode != Activity.RESULT_OK) {
+                    cancelPendingMetadataWrite()
+                    return@registerForActivityResult
                 }
+
+                writePendingMetadata(pending.first, pending.second)
             }
 
         val pickedCoverArtChannel = Channel<ByteArray>()
@@ -362,42 +401,37 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            val coroutineScope = rememberCoroutineScope()
                             ObserveAsEvents(flow = viewModel.pendingMetadata) { (track, metadata) ->
+                                trackToMetadataPair = track to metadata
+
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                    trackToMetadataPair = track to metadata
+                                    var permissionRequested = false
 
                                     val result = writeMetadataAndResume(
                                         viewModel = viewModel,
                                         track = track,
                                         metadata = metadata,
                                         onSecurityError = { intentSender ->
+                                            permissionRequested = true
                                             requestOneTimeWritePermissionLauncher.launch(
                                                 IntentSenderRequest.Builder(intentSender).build()
                                             )
                                         }
                                     )
 
-                                    checkMetadataWriteResult(result)
-                                } else {
-                                    if (!isWritePermissionGranted) {
-                                        requestWritePermissionLauncher.launch(
-                                            Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                        )
-
-                                        if (!isWritePermissionGranted) {
-                                            coroutineScope.launch {
-                                                SnackbarController.sendEvent(
-                                                    SnackbarEvent(
-                                                        message = R.string.write_permission_denied
-                                                    )
-                                                )
-                                            }
-                                        }
-
-                                        return@ObserveAsEvents
+                                    // The write failed because MediaStore needs the
+                                    // user's consent; the retry happens in the
+                                    // activity result callback instead of showing
+                                    // a "no write permission" error right away.
+                                    if (!permissionRequested) {
+                                        trackToMetadataPair = null
+                                        checkMetadataWriteResult(result)
                                     }
-
+                                } else if (!isWritePermissionGranted) {
+                                    requestWritePermissionLauncher.launch(
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                    )
+                                } else {
                                     val result = writeMetadataAndResume(
                                         viewModel = viewModel,
                                         track = track,
@@ -405,6 +439,7 @@ class MainActivity : ComponentActivity() {
                                         onSecurityError = {}
                                     )
 
+                                    trackToMetadataPair = null
                                     checkMetadataWriteResult(result)
                                 }
                             }

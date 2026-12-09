@@ -653,6 +653,13 @@ class PlayerViewModel(
                     PlaybackMode.entries.nextAfterOrNull(it.ordinal)
                 }
                 newPlaybackMode?.let { mode ->
+                    // The queue order *is* the playback order, so entering shuffle
+                    // reshuffles the queue in place while the other modes keep the
+                    // current queue exactly as it is.
+                    if (mode == PlaybackMode.Shuffle) {
+                        shuffleQueue()
+                    }
+
                     setPlayerPlaybackMode(mode)
                     _playbackState.update {
                         it.copy(
@@ -1616,21 +1623,76 @@ class PlayerViewModel(
         }
     }
 
+    /**
+     * Shuffles the current queue without interrupting playback: the playing
+     * song becomes the first item in the queue and keeps playing from its
+     * current position, while every other track is shuffled behind it. The
+     * queue shown in the UI always matches the played order.
+     */
+    private fun shuffleQueue() {
+        val activePlayer = player ?: return
+        val playlist = _playbackState.value.playlist ?: return
+        val tracks = playlist.trackList
+        if (tracks.size < 2) return
+
+        val currentIndex = _playbackState.value.currentMediaItemIndex
+            .takeIf { it in tracks.indices }
+            ?: activePlayer.currentMediaItemIndex.takeIf { it in tracks.indices }
+            ?: return
+        val currentTrack = tracks[currentIndex]
+        val position = activePlayer.currentPosition
+        val wasPlayWhenReady = activePlayer.playWhenReady
+
+        val shuffledTracks = tracks.toMutableList().apply {
+            removeAt(currentIndex)
+            shuffle()
+            add(0, currentTrack)
+        }
+        val shuffledPlaylist = playlist.copy(trackList = shuffledTracks)
+
+        // Publish the new queue first so the player callbacks resolve the
+        // current track against the new order.
+        _playbackState.update {
+            it.copy(
+                playlist = shuffledPlaylist,
+                currentMediaItemIndex = 0,
+                currentTrack = currentTrack,
+                position = position
+            )
+        }
+
+        // One atomic queue replacement instead of moving hundreds of media
+        // items one by one, which made the UI stutter on large queues.
+        activePlayer.setMediaItems(
+            shuffledTracks.map { it.mediaItem },
+            0,
+            position
+        )
+        activePlayer.prepare()
+        activePlayer.playWhenReady = wasPlayWhenReady
+
+        viewModelScope.launch(Dispatchers.IO) {
+            savedPlayerState.playlist = shuffledPlaylist
+        }
+    }
+
     private fun setPlayerPlaybackMode(playbackMode: PlaybackMode) {
+        // Shuffle is implemented by reordering the queue itself, so ExoPlayer's
+        // own shuffle mode must stay off. Otherwise the played order and the
+        // queue shown in the UI would disagree.
+        player?.shuffleModeEnabled = false
+
         when (playbackMode) {
             PlaybackMode.Repeat -> {
                 player?.repeatMode = Player.REPEAT_MODE_ALL
-                player?.shuffleModeEnabled = false
             }
 
             PlaybackMode.RepeatOne -> {
                 player?.repeatMode = Player.REPEAT_MODE_ONE
-                player?.shuffleModeEnabled = false
             }
 
             PlaybackMode.Shuffle -> {
                 player?.repeatMode = Player.REPEAT_MODE_ALL
-                player?.shuffleModeEnabled = true
             }
         }
     }
