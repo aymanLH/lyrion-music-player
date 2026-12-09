@@ -23,7 +23,10 @@ foreach ($abi in @("armeabi-v7a", "arm64-v8a")) {
     & .\gradlew.bat clean assembleRelease "-PABI_FILTERS=$abi"
     if ($LASTEXITCODE -ne 0) { throw "Build failed for $abi" }
 
-    $built = "app\build\outputs\apk\release\lyrion-$version-release.apk"
+    $built = "app\build\outputs\apk\release\lyrion-$version-release-laptop.apk"
+    if (-not (Test-Path $built)) {
+        $built = "app\build\outputs\apk\release\lyrion-$version-release.apk"
+    }
     if (-not (Test-Path $built)) { throw "APK not found: $built" }
 
     $dest = Join-Path $outDir "lyrion-$version-$abi.apk"

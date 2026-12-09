@@ -266,6 +266,10 @@ class DownloadRepositoryImpl(
         !recoveryReady.isCompleted || pendingResumptions.isNotEmpty() || hasUnfinishedTasksLocked()
     }
 
+    override suspend fun awaitRecovery() {
+        recoveryReady.await()
+    }
+
     override fun runIfQueueIdle(stopAction: () -> Unit): Boolean = synchronized(queueStateLock) {
         if (hasUnfinishedTasksLocked() || pendingResumptions.isNotEmpty()) {
             return@synchronized false

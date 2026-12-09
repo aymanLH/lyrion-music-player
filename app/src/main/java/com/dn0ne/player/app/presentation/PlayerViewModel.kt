@@ -271,16 +271,11 @@ class PlayerViewModel(
 
     private val _pendingTrackUris = Channel<Uri>()
     private var lyricsFetchAllJob: Job? = null
-    private val newTrackLyricsQueue = Channel<Track>(Channel.UNLIMITED)
-    private val queuedAutomaticLyricsUris = mutableSetOf<String>()
-    private val automaticLyricsQueueLock = Any()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             while (true) {
                 val tracks = trackRepository.getTracks()
-                val knownTrackUris = _trackList.value.asSequence().map { it.uri }.toHashSet()
-                val newlyAddedTracks = tracks.filter { it.uri !in knownTrackUris }
 
                 if (_trackList.value.size != tracks.size || !_trackList.value.containsAll(tracks)) {
                     _trackList.update {
@@ -328,54 +323,8 @@ class PlayerViewModel(
                         }
                     }
 
-                    newlyAddedTracks.forEach { track ->
-                        val shouldQueue = synchronized(automaticLyricsQueueLock) {
-                            queuedAutomaticLyricsUris.add(track.uri.toString())
-                        }
-                        if (shouldQueue) newTrackLyricsQueue.trySend(track)
-                    }
-
                 }
                 delay(5000L)
-            }
-        }
-
-        viewModelScope.launch(Dispatchers.IO) {
-            var hasMadeRequest = false
-            for (track in newTrackLyricsQueue) {
-                try {
-                    if (track.title.isNullOrBlank() || track.artist.isNullOrBlank()) continue
-                    if (lyricsRepository.getLyricsByUri(track.uri.toString()) != null) continue
-                    if (hasMadeRequest) delay(300L)
-                    hasMadeRequest = true
-
-                    when (val result = lyricsProvider.getLyrics(track)) {
-                        is Result.Success -> {
-                            lyricsRepository.insertLyrics(result.data)
-                            if (_playbackState.value.currentTrack?.uri == track.uri) {
-                                _playbackState.update {
-                                    it.copy(lyrics = result.data, isLoadingLyrics = false)
-                                }
-                            }
-                        }
-                        is Result.Error -> {
-                            if (result.error != DataError.Network.NotFound &&
-                                result.error != DataError.Network.BadRequest &&
-                                result.error != DataError.Network.ParseError
-                            ) {
-                                Log.w(TAG, "Automatic lyrics lookup failed for ${track.uri}: ${result.error}")
-                            }
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (exception: Exception) {
-                    Log.w(TAG, "Automatic lyrics lookup failed for ${track.uri}", exception)
-                } finally {
-                    synchronized(automaticLyricsQueueLock) {
-                        queuedAutomaticLyricsUris.remove(track.uri.toString())
-                    }
-                }
             }
         }
 
@@ -1931,6 +1880,12 @@ class PlayerViewModel(
                 var lyrics: Lyrics? = lyricsRepository.getLyricsByUri(currentTrack.uri.toString())
                     ?: readLyricsFromTag(currentTrack)
                         ?.also { lyricsRepository.insertLyrics(it) }
+
+                // Nothing cached locally: fetch on demand when the user opens the lyrics
+                // screen, instead of automatically looking up every track at app start.
+                if (lyrics == null) {
+                    lyrics = fetchLyrics(currentTrack)
+                }
 
                 _playbackState.update {
                     it.copy(

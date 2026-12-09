@@ -21,8 +21,9 @@ android {
         applicationId = "com.dn0ne.lotus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1_003_000
-        versionName = "1.3.0"
+        versionCode = 1_003_003
+        // Local laptop build: bump the last digit for every build made here.
+        versionName = "1.3.0.3"
 
         ndk {
             abiFilters.clear()
@@ -56,7 +57,7 @@ android {
     applicationVariants.all {
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                "lyrion-${defaultConfig.versionName}-${name}.apk"
+                "lyrion-${defaultConfig.versionName}-${name}-laptop.apk"
         }
     }
 

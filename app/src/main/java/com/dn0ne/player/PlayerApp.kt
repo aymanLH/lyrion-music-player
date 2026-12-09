@@ -31,6 +31,9 @@ class PlayerApp : Application() {
             runCatching {
                 val koin = GlobalContext.get()
                 val downloadRepository = koin.get<DownloadRepository>()
+                // Wait for the persisted queue to finish restoring; otherwise the idle
+                // check below always sees "recovery pending" and skips the update.
+                downloadRepository.awaitRecovery()
                 koin.get<YtDlpUpdater>().autoUpdateIfNeeded {
                     // Do not update the engine while pending work is waiting for UI resume.
                     !downloadRepository.hasUnfinishedTasks()

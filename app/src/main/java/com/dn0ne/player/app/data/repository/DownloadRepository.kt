@@ -62,6 +62,9 @@ interface DownloadRepository {
 
     fun hasUnfinishedTasks(): Boolean
 
+    /** Suspends until the persisted queue has been restored from disk. */
+    suspend fun awaitRecovery()
+
     /** Runs [stopAction] atomically with the queue's no-unfinished-work check. */
     fun runIfQueueIdle(stopAction: () -> Unit): Boolean
 
