@@ -24,7 +24,8 @@ sealed interface PlayerScreenEvent {
     data class OnSeekToQueueIndex(val index: Int): PlayerScreenEvent
     data object OnResetPlayback: PlayerScreenEvent
 
-    data object OnPlaybackModeClick: PlayerScreenEvent
+    data object OnShuffleClick: PlayerScreenEvent
+    data object OnRepeatModeClick: PlayerScreenEvent
     data object OnLyricsClick: PlayerScreenEvent
 
     data class OnPlayNextClick(val track: Track): PlayerScreenEvent

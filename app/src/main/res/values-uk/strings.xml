@@ -69,6 +69,8 @@
     <!-- Expanded player sheet -->
     <string name="close_player_sheet">Згорнути плеєр</string>
     <string name="playback_mode_toggle">Перемкнути режим відтворення</string>
+    <string name="shuffle_toggle">Перемкнути перемішування</string>
+    <string name="repeat_mode_toggle">Змінити режим повтору</string>
     <string name="show_lyrics">Показати текст треку</string>
     <string name="set_sleep_timer">Встановити таймер сну</string>
     <string name="sleep_timer">Таймер сну</string>

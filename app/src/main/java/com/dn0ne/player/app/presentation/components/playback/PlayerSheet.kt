@@ -62,7 +62,6 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +105,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.dn0ne.player.R
-import com.dn0ne.player.app.domain.playback.PlaybackMode
+import com.dn0ne.player.app.domain.playback.RepeatMode
 import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.presentation.components.CoverArt
@@ -131,7 +130,8 @@ fun PlayerSheet(
     onSeekToPreviousClick: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onReset: () -> Unit,
-    onPlaybackModeClick: () -> Unit,
+    onShuffleClick: () -> Unit,
+    onRepeatModeClick: () -> Unit,
     onCoverArtLoaded: (String, ImageBitmap?) -> Unit,
     onSeekToQueueIndex: (Int) -> Unit,
     onPlayNextClick: () -> Unit,
@@ -316,7 +316,8 @@ fun PlayerSheet(
                             upperBound = 0f
                         )
                     },
-                    onPlaybackModeClick = onPlaybackModeClick,
+                    onShuffleClick = onShuffleClick,
+                    onRepeatModeClick = onRepeatModeClick,
                     onCoverArtLoaded = onCoverArtLoaded,
                     onSeekToQueueIndex = onSeekToQueueIndex,
                     onPlayNextClick = onPlayNextClick,
@@ -543,7 +544,8 @@ fun ExpandedPlayer(
     onSeekToPreviousClick: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onHideClick: () -> Unit,
-    onPlaybackModeClick: () -> Unit,
+    onShuffleClick: () -> Unit,
+    onRepeatModeClick: () -> Unit,
     onCoverArtLoaded: (String, ImageBitmap?) -> Unit,
     onSeekToQueueIndex: (Int) -> Unit,
     onPlayNextClick: () -> Unit,
@@ -591,12 +593,6 @@ fun ExpandedPlayer(
                 .padding(horizontal = 28.dp),
             contentAlignment = Alignment.Center
         ) {
-            val playbackMode by remember {
-                derivedStateOf {
-                    playbackState.playbackMode
-                }
-            }
-
             val context = LocalContext.current
             if (!isSystemInLandscapeOrientation()) {
                 Row(
@@ -619,18 +615,6 @@ fun ExpandedPlayer(
 
 
                     Row {
-                        IconButton(
-                            onClick = {
-                                showSleepTimerSheet = true
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = context.resources.getString(R.string.set_sleep_timer),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         IconButton(
                             onClick = {
                                 showQueue = true
@@ -657,16 +641,34 @@ fun ExpandedPlayer(
                         }
 
                         IconButton(
-                            onClick = onPlaybackModeClick
+                            onClick = onShuffleClick
                         ) {
                             Icon(
-                                imageVector = when (playbackMode) {
-                                    PlaybackMode.Repeat -> Icons.Rounded.Repeat
-                                    PlaybackMode.RepeatOne -> Icons.Rounded.RepeatOne
-                                    PlaybackMode.Shuffle -> Icons.Rounded.Shuffle
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = context.resources.getString(R.string.shuffle_toggle),
+                                tint = if (playbackState.shuffleEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onRepeatModeClick
+                        ) {
+                            Icon(
+                                imageVector = if (playbackState.repeatMode == RepeatMode.RepeatOne) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
                                 },
-                                contentDescription = context.resources.getString(R.string.playback_mode_toggle),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                contentDescription = context.resources.getString(R.string.repeat_mode_toggle),
+                                tint = if (playbackState.repeatMode == RepeatMode.Off) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
                             )
                         }
 
@@ -676,7 +678,10 @@ fun ExpandedPlayer(
                             onAddToPlaylistClick = onAddToPlaylistClick,
                             onViewTrackInfoClick = onViewTrackInfoClick,
                             onGoToAlbumClick = onGoToAlbumClick,
-                            onGoToArtistClick = onGoToArtistClick
+                            onGoToArtistClick = onGoToArtistClick,
+                            onSleepTimerClick = {
+                                showSleepTimerSheet = true
+                            }
                         )
                     }
                 }
@@ -802,18 +807,6 @@ fun ExpandedPlayer(
                             Row {
                                 IconButton(
                                     onClick = {
-                                        showSleepTimerSheet = true
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Timer,
-                                        contentDescription = context.resources.getString(R.string.set_sleep_timer),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
                                         showQueue = true
                                     }
                                 ) {
@@ -838,16 +831,34 @@ fun ExpandedPlayer(
                                 }
 
                                 IconButton(
-                                    onClick = onPlaybackModeClick
+                                    onClick = onShuffleClick
                                 ) {
                                     Icon(
-                                        imageVector = when (playbackMode) {
-                                            PlaybackMode.Repeat -> Icons.Rounded.Repeat
-                                            PlaybackMode.RepeatOne -> Icons.Rounded.RepeatOne
-                                            PlaybackMode.Shuffle -> Icons.Rounded.Shuffle
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = context.resources.getString(R.string.shuffle_toggle),
+                                        tint = if (playbackState.shuffleEnabled) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = onRepeatModeClick
+                                ) {
+                                    Icon(
+                                        imageVector = if (playbackState.repeatMode == RepeatMode.RepeatOne) {
+                                            Icons.Rounded.RepeatOne
+                                        } else {
+                                            Icons.Rounded.Repeat
                                         },
-                                        contentDescription = context.resources.getString(R.string.playback_mode_toggle),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        contentDescription = context.resources.getString(R.string.repeat_mode_toggle),
+                                        tint = if (playbackState.repeatMode == RepeatMode.Off) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        }
                                     )
                                 }
 
@@ -857,7 +868,10 @@ fun ExpandedPlayer(
                                     onAddToPlaylistClick = onAddToPlaylistClick,
                                     onViewTrackInfoClick = onViewTrackInfoClick,
                                     onGoToAlbumClick = onGoToAlbumClick,
-                                    onGoToArtistClick = onGoToArtistClick
+                                    onGoToArtistClick = onGoToArtistClick,
+                                    onSleepTimerClick = {
+                                        showSleepTimerSheet = true
+                                    }
                                 )
                             }
                         }
@@ -965,7 +979,15 @@ fun ExpandedPlayer(
                 }
             }
 
-            val listState = rememberLazyListState()
+            val listState = rememberLazyListState(
+                // Open the queue at the playing track so it is visible right
+                // away, while still allowing the user to scroll up to previous
+                // tracks and down to upcoming ones.
+                initialFirstVisibleItemIndex = playbackState.currentMediaItemIndex.coerceIn(
+                    0,
+                    ((playlist?.trackList?.size ?: 0) - 1).coerceAtLeast(0)
+                )
+            )
             Queue(
                 listState = listState,
                 playlist = playlist,
@@ -991,6 +1013,55 @@ fun ExpandedPlayer(
     }
 }
 
+/**
+ * Keeps the cover pager visually stable when the queue order changes.
+ *
+ * Shuffle/restore reorders the queue and changes the current item index. If the
+ * pager simply followed the new index it would jump to a different page, briefly
+ * showing a neighbouring cover and reloading the artwork. Instead we rotate the
+ * pager's data by an offset so the playing track stays on the page that is
+ * already on screen. The rotation is transparent to the user because every page
+ * still maps to a real queue index; only the scroll offset changes.
+ */
+private class PagerRotationState {
+    private var lastQueueOrderSignature: String? = null
+    private var lastTrackUri: String? = null
+    private var offset: Int = 0
+
+    fun offsetFor(
+        queueOrderSignature: String,
+        trackUri: String?,
+        currentQueueIndex: Int,
+        currentPage: Int,
+        size: Int
+    ): Int {
+        if (size <= 0) {
+            lastQueueOrderSignature = queueOrderSignature
+            lastTrackUri = trackUri
+            offset = 0
+            return 0
+        }
+
+        val orderChanged =
+            lastQueueOrderSignature != null && queueOrderSignature != lastQueueOrderSignature
+        val trackChanged = trackUri != lastTrackUri
+
+        if (orderChanged && !trackChanged && currentQueueIndex in 0 until size) {
+            // Same song is still playing but the queue order changed: keep the
+            // song on the page it is already displayed on.
+            val anchorPage = currentPage.coerceIn(0, size - 1)
+            offset = ((currentQueueIndex - anchorPage) % size + size) % size
+        } else if (orderChanged && trackChanged) {
+            // A different queue/song was loaded; align the pager with it.
+            offset = 0
+        }
+
+        lastQueueOrderSignature = queueOrderSignature
+        lastTrackUri = trackUri
+        return offset
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerCoverPager(
@@ -1002,9 +1073,65 @@ private fun PlayerCoverPager(
     val queue = playbackState.playlist?.trackList.orEmpty()
     if (queue.isEmpty()) return
 
-    val queueKeys = remember(queue) {
+    val currentQueueIndex = playbackState.currentMediaItemIndex
+        .takeIf { it in queue.indices }
+        ?: queue.indexOfFirst { it.uri == playbackState.currentTrack?.uri }
+            .takeIf { it >= 0 }
+        ?: 0
+    val currentTrackUri = playbackState.currentTrack?.uri?.toString()
+
+    // Signature of the real queue order (does not depend on the pager rotation
+    // below), used to detect when shuffle/restore reordered the queue.
+    val stateQueueSignature = remember(queue) {
+        queue.joinToString("\u001f") { "${it.uri}|${it.data}" }
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = currentQueueIndex,
+        pageCount = { queue.size }
+    )
+
+    // Shuffling reorders the queue and makes the playing track the first item.
+    // If the pager followed the new indices it would jump across pages, which
+    // briefly shows a neighbouring cover and reloads the artwork (the flicker).
+    // Instead, rotate the pager data by an offset so the playing track stays on
+    // the exact page it is already showing. The rotation is invisible: each
+    // page still maps to a real queue index and swiping stays in queue order.
+    val rotationState = remember { PagerRotationState() }
+    val rotationOffset = remember(
+        stateQueueSignature,
+        currentTrackUri,
+        currentQueueIndex,
+        queue.size
+    ) {
+        rotationState.offsetFor(
+            queueOrderSignature = stateQueueSignature,
+            trackUri = currentTrackUri,
+            currentQueueIndex = currentQueueIndex,
+            currentPage = pagerState.currentPage,
+            size = queue.size
+        )
+    }
+    val normalizedOffset = if (queue.isEmpty()) {
+        0
+    } else {
+        ((rotationOffset % queue.size) + queue.size) % queue.size
+    }
+    val pagerQueue = remember(queue, normalizedOffset) {
+        List(queue.size) { index -> queue[(index + normalizedOffset) % queue.size] }
+    }
+    val pageToQueueIndex = remember(queue.size, normalizedOffset) {
+        IntArray(queue.size) { index -> (index + normalizedOffset) % queue.size }
+    }
+    val targetIndex = if (queue.isEmpty()) {
+        0
+    } else {
+        (currentQueueIndex - normalizedOffset + queue.size) % queue.size
+    }
+
+    val queueKeys = remember(pagerQueue) {
         val occurrences = mutableMapOf<String, Int>()
-        queue.map { track ->
+        pagerQueue.map { track ->
             val id = track.uri.toString()
             val occurrence = occurrences.getOrDefault(id, 0)
             occurrences[id] = occurrence + 1
@@ -1012,15 +1139,6 @@ private fun PlayerCoverPager(
         }
     }
     val queueSignature = remember(queueKeys) { queueKeys.joinToString("\u001f") }
-    val targetIndex = playbackState.currentMediaItemIndex
-        .takeIf { it in queue.indices }
-        ?: queue.indexOfFirst { it.uri == playbackState.currentTrack?.uri }
-            .takeIf { it >= 0 }
-        ?: 0
-    val pagerState = rememberPagerState(
-        initialPage = targetIndex,
-        pageCount = { queue.size }
-    )
     val direction = LocalLayoutDirection.current
     val context = LocalContext.current
     val imageLoader = remember(context) { SingletonImageLoader.get(context) }
@@ -1031,8 +1149,9 @@ private fun PlayerCoverPager(
     var dragQueueSignature by remember { mutableStateOf<String?>(null) }
     var pendingUserTarget by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val latestQueueSignature by rememberUpdatedState(queueSignature)
-    val latestQueue by rememberUpdatedState(queue)
-    val latestCurrentIndex by rememberUpdatedState(playbackState.currentMediaItemIndex)
+    val latestPagerQueue by rememberUpdatedState(pagerQueue)
+    val latestPageToQueueIndex by rememberUpdatedState(pageToQueueIndex)
+    val latestCurrentQueueIndex by rememberUpdatedState(currentQueueIndex)
     val callback by rememberUpdatedState(onSeekToQueueIndex)
     val coverCallback by rememberUpdatedState(onCoverArtLoaded)
 
@@ -1042,8 +1161,8 @@ private fun PlayerCoverPager(
         onDispose { Log.d("YT_DEBUG", "CoverPager disposed instance=$instance page=${pagerState.settledPage}") }
     }
 
-    LaunchedEffect(queueSignature, playbackState.playbackMode) {
-        Log.d("YT_DEBUG", "CoverPager queue/mode changed mode=${playbackState.playbackMode} target=$targetIndex page=${pagerState.settledPage} keys=$queueSignature")
+    LaunchedEffect(queueSignature, playbackState.shuffleEnabled, playbackState.repeatMode) {
+        Log.d("YT_DEBUG", "CoverPager queue/mode changed shuffle=${playbackState.shuffleEnabled} repeat=${playbackState.repeatMode} target=$targetIndex page=${pagerState.settledPage} keys=$queueSignature")
     }
 
     LaunchedEffect(pagerState) {
@@ -1082,12 +1201,16 @@ private fun PlayerCoverPager(
                 val dragSignature = dragQueueSignature
                 dragQueueSignature = null
                 val settled = pagerState.currentPage
-                if (dragSignature == latestQueueSignature && settled in latestQueue.indices && settled != latestCurrentIndex) {
+                if (
+                    dragSignature == latestQueueSignature &&
+                    settled in latestPageToQueueIndex.indices &&
+                    latestPageToQueueIndex[settled] != latestCurrentQueueIndex
+                ) {
                     pendingUserTarget = latestQueueSignature to settled
-                    Log.d("YT_DEBUG", "CoverPager user settle page=$settled track=${latestQueue[settled].uri} queue=$latestQueueSignature")
-                    callback(settled)
+                    Log.d("YT_DEBUG", "CoverPager user settle page=$settled track=${latestPagerQueue[settled].uri} queue=$latestQueueSignature")
+                    callback(latestPageToQueueIndex[settled])
                 } else {
-                    Log.d("YT_DEBUG", "CoverPager user settle ignored page=$settled current=$latestCurrentIndex queueChanged=${dragSignature != latestQueueSignature}")
+                    Log.d("YT_DEBUG", "CoverPager user settle ignored page=$settled current=$latestCurrentQueueIndex queueChanged=${dragSignature != latestQueueSignature}")
                 }
             }
     }
@@ -1100,9 +1223,9 @@ private fun PlayerCoverPager(
             else if (targetIndex == pending.second) pendingUserTarget = null
             else return@LaunchedEffect
         }
-        if (targetIndex !in queue.indices || pagerState.settledPage == targetIndex) return@LaunchedEffect
+        if (targetIndex !in pagerQueue.indices || pagerState.settledPage == targetIndex) return@LaunchedEffect
         val from = pagerState.settledPage
-        val trackId = queue[targetIndex].uri
+        val trackId = pagerQueue[targetIndex].uri
         if (kotlin.math.abs(targetIndex - from) == 1) {
             Log.d("YT_DEBUG", "CoverPager external adjacent from=$from to=$targetIndex track=$trackId")
             pagerState.animateScrollToPage(
@@ -1118,7 +1241,7 @@ private fun PlayerCoverPager(
         }
     }
 
-    val settledTrackId = queue.getOrNull(pagerState.settledPage)?.uri?.toString()
+    val settledTrackId = pagerQueue.getOrNull(pagerState.settledPage)?.uri?.toString()
     LaunchedEffect(settledTrackId, pagerState.isScrollInProgress) {
         if (!pagerState.isScrollInProgress) {
             settledTrackId?.let { id ->
@@ -1130,7 +1253,7 @@ private fun PlayerCoverPager(
     LaunchedEffect(pagerState.currentPage, measuredSize, queueSignature) {
         if (measuredSize.width <= 0 || measuredSize.height <= 0) return@LaunchedEffect
         listOf(pagerState.currentPage - 1, pagerState.currentPage + 1)
-            .mapNotNull(queue::getOrNull)
+            .mapNotNull(pagerQueue::getOrNull)
             .forEach { track ->
                 imageLoader.enqueue(
                     ImageRequest.Builder(context)
@@ -1153,7 +1276,7 @@ private fun PlayerCoverPager(
         reverseLayout = direction == LayoutDirection.Rtl,
         key = { page -> queueKeys[page] }
     ) { page ->
-        val track = queue.getOrNull(page) ?: return@HorizontalPager
+        val track = pagerQueue.getOrNull(page) ?: return@HorizontalPager
         val trackId = track.uri.toString()
         CoverArt(
             uri = track.coverArtUri,

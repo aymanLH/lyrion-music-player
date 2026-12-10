@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -41,10 +42,13 @@ fun CoverArt(
         )
 
         val context = LocalContext.current
-        AsyncImage(
-            model = ImageRequest.Builder(context)
+        val request = remember(context, uri) {
+            ImageRequest.Builder(context)
                 .data(uri)
-                .build(),
+                .build()
+        }
+        AsyncImage(
+            model = request,
             onSuccess = {
                 onCoverArtLoaded(it.result.image.toBitmap().asImageBitmap())
             },

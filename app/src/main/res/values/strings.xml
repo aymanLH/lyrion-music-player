@@ -82,6 +82,8 @@
     <!-- Expanded player sheet -->
     <string name="close_player_sheet">Close player sheet</string>
     <string name="playback_mode_toggle">Toggle playback mode</string>
+    <string name="shuffle_toggle">Toggle shuffle</string>
+    <string name="repeat_mode_toggle">Change repeat mode</string>
     <string name="show_lyrics">Show lyrics</string>
     <string name="set_sleep_timer">Set sleep timer</string>
     <string name="sleep_timer">Sleep timer</string>

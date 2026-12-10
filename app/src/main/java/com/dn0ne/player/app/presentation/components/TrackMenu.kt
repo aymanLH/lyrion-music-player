@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ fun TrackMenu(
     onViewTrackInfoClick: () -> Unit,
     onGoToAlbumClick: () -> Unit,
     onGoToArtistClick: () -> Unit,
+    onSleepTimerClick: (() -> Unit)? = null,
     onRemoveFromPlaylistClick: (() -> Unit)? = null,
     onDeleteTrackClick: (() -> Unit)? = null,
 ) {
@@ -103,6 +105,24 @@ fun TrackMenu(
                 )
             }
         )
+
+        onSleepTimerClick?.let {
+            DropdownMenuItem(
+                text = {
+                    Text(text = context.resources.getString(R.string.sleep_timer))
+                },
+                onClick = {
+                    onSleepTimerClick()
+                    onDismissRequest()
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null
+                    )
+                }
+            )
+        }
 
         onRemoveFromPlaylistClick?.let {
             DropdownMenuItem(
@@ -217,6 +237,7 @@ fun TrackMenuButton(
     onViewTrackInfoClick: () -> Unit,
     onGoToAlbumClick: () -> Unit,
     onGoToArtistClick: () -> Unit,
+    onSleepTimerClick: (() -> Unit)? = null,
     onRemoveFromPlaylistClick: (() -> Unit)? = null,
     onDeleteTrackClick: (() -> Unit)? = null,
 ) {
@@ -247,6 +268,7 @@ fun TrackMenuButton(
             onViewTrackInfoClick = onViewTrackInfoClick,
             onGoToAlbumClick = onGoToAlbumClick,
             onGoToArtistClick = onGoToArtistClick,
+            onSleepTimerClick = onSleepTimerClick,
             onRemoveFromPlaylistClick = onRemoveFromPlaylistClick,
             onDeleteTrackClick = onDeleteTrackClick,
         )

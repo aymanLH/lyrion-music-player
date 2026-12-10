@@ -1140,8 +1140,11 @@ fun PlayerScreen(
                                 onReset = {
                                     viewModel.onEvent(PlayerScreenEvent.OnResetPlayback)
                                 },
-                                onPlaybackModeClick = {
-                                    viewModel.onEvent(PlayerScreenEvent.OnPlaybackModeClick)
+                                onShuffleClick = {
+                                    viewModel.onEvent(PlayerScreenEvent.OnShuffleClick)
+                                },
+                                onRepeatModeClick = {
+                                    viewModel.onEvent(PlayerScreenEvent.OnRepeatModeClick)
                                 },
                                 onCoverArtLoaded = { trackId, bitmap ->
                                     val activeTrackId = viewModel.playbackState.value.currentTrack?.uri?.toString()
