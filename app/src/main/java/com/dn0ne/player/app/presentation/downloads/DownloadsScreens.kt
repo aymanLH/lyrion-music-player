@@ -104,6 +104,8 @@ fun DownloadSearchScreen(
     onOpenQueue: () -> Unit,
     onOpenHistory: () -> Unit,
     onDownloadScreenVisibilityChanged: (screen: String, isOpen: Boolean) -> Unit,
+    sharedYoutubeUrl: String? = null,
+    onSharedYoutubeUrlConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.search.collectAsStateWithLifecycle()
@@ -114,6 +116,13 @@ fun DownloadSearchScreen(
     val uriHandler = LocalUriHandler.current
     val initial = !state.hasSearched
     var missingEntry by remember { mutableStateOf<DownloadHistoryEntry?>(null) }
+
+    LaunchedEffect(sharedYoutubeUrl) {
+        val url = sharedYoutubeUrl?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        viewModel.updateQuery(url)
+        viewModel.search()
+        onSharedYoutubeUrlConsumed()
+    }
 
     DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
     DisposableEffect(onDownloadScreenVisibilityChanged) {

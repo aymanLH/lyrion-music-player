@@ -173,6 +173,8 @@ fun PlayerScreen(
     onFolderPick: (scan: Boolean) -> Unit,
     onLyricsPick: () -> Unit,
     onPlaylistPick: () -> Unit,
+    sharedYoutubeUrl: String? = null,
+    onSharedYoutubeUrlConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val playbackState by viewModel.playbackState.collectAsState()
@@ -518,6 +520,13 @@ fun PlayerScreen(
                 }
 
                 val navController = rememberNavController()
+                LaunchedEffect(sharedYoutubeUrl) {
+                    if (!sharedYoutubeUrl.isNullOrBlank()) {
+                        navController.navigate(PlayerRoutes.DownloadSearch) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
                 val currentBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = currentBackStackEntry?.destination?.route ?: "<none>"
                 val activeDownloadScreens = remember { mutableStateMapOf<String, Boolean>() }
@@ -813,6 +822,8 @@ fun PlayerScreen(
                             onBack = { navController.popBackStack() },
                             onOpenQueue = { navController.navigate(PlayerRoutes.DownloadQueue) },
                             onOpenHistory = { navController.navigate(PlayerRoutes.DownloadHistory) },
+                            sharedYoutubeUrl = sharedYoutubeUrl,
+                            onSharedYoutubeUrlConsumed = onSharedYoutubeUrlConsumed,
                         )
                     }
 

@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
     // MediaStore write permission is granted) so a playing track can resume.
     private var resumeAfterMetadataWrite: (() -> Unit)? = null
     private var pendingViewUri by mutableStateOf<Uri?>(null)
+    private var pendingSharedYoutubeUrl by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW) {
             pendingViewUri = intent.data
         }
+        pendingSharedYoutubeUrl = youtubeUrlFromIntent(intent)
 
         val setupViewModel = getViewModel<SetupViewModel>()
         setupViewModel.onAudioPermissionRequest(checkAudioPermission())
@@ -371,6 +373,8 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 PlayerScreen(
                                     viewModel = viewModel,
+                                    sharedYoutubeUrl = pendingSharedYoutubeUrl,
+                                    onSharedYoutubeUrlConsumed = { pendingSharedYoutubeUrl = null },
                                     onCoverArtPick = {
                                         pickCoverArt.launch(
                                             PickVisualMediaRequest(
@@ -483,6 +487,23 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_VIEW) {
             pendingViewUri = intent.data
         }
+        pendingSharedYoutubeUrl = youtubeUrlFromIntent(intent)
+    }
+
+    private fun youtubeUrlFromIntent(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val url = YOUTUBE_URL_REGEX.find(sharedText)?.value
+            ?: intent.dataString?.let { YOUTUBE_URL_REGEX.find(it)?.value }
+            ?: return null
+        return url.trimEnd('.', ',', ')', ']', '}', '>', '"', '\'')
+    }
+
+    private companion object {
+        val YOUTUBE_URL_REGEX = Regex(
+            "https?://(?:(?:www|m|music)\\.)?(?:youtube\\.com|youtu\\.be)/[^\\s]+",
+            RegexOption.IGNORE_CASE,
+        )
     }
 
     private fun handleViewAudioUri(uri: Uri, viewModel: PlayerViewModel) {
