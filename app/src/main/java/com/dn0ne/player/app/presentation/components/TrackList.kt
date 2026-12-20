@@ -2,9 +2,8 @@ package com.dn0ne.player.app.presentation.components
 
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,19 +31,21 @@ import com.dn0ne.player.app.domain.track.Track
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+private val TrackSlideEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
 val TrackListFadeInSpec = tween<Float>(
-    durationMillis = 260,
+    durationMillis = 550,
     easing = FastOutSlowInEasing
 )
 
 val TrackListFadeOutSpec = tween<Float>(
-    durationMillis = 180,
+    durationMillis = 320,
     easing = FastOutSlowInEasing
 )
 
-val TrackListPlacementSpec = spring<IntOffset>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMediumLow
+val TrackListPlacementSpec = tween<IntOffset>(
+    durationMillis = 520,
+    easing = TrackSlideEaseOut
 )
 
 private class TrackListTracker {
@@ -121,7 +122,7 @@ fun rememberNewlyAddedTrackUris(
                 tracker.previousUris = currentUris
                 tracker.previousUriSet = currentUris.toHashSet()
 
-                delay(550L)
+                delay(850L)
                 newlyAddedUris = newlyAddedUris - addedSet
                 return@LaunchedEffect
             }
@@ -141,18 +142,18 @@ private fun Modifier.trackInsertAnimation(isNew: Boolean): Modifier = composed {
     LaunchedEffect(Unit) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
+            animationSpec = tween(
+                durationMillis = 580,
+                easing = TrackSlideEaseOut
             )
         )
     }
 
     graphicsLayer {
         val value = progress.value
-        alpha = value.coerceIn(0f, 1f)
-        translationX = -(1f - value) * 32.dp.toPx()
-        val scale = 0.96f + 0.04f * value
+        alpha = (value * 1.15f).coerceIn(0f, 1f)
+        translationX = -(1f - value) * 64.dp.toPx()
+        val scale = 0.94f + 0.06f * value
         scaleX = scale
         scaleY = scale
     }
