@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dn0ne.player.R
@@ -53,11 +54,8 @@ fun TrackListItem(
             }
             .background(
                 color = if (isCurrent) {
-                    if (LocalAlbumCoverBackdropActive.current) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    }
+                    Color.White.copy(alpha = 0.14f)
+                        .compositeOver(MaterialTheme.colorScheme.background)
                 } else Color.Transparent
             )
             .padding(vertical = 8.dp)

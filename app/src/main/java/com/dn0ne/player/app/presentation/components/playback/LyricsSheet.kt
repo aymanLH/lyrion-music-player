@@ -90,6 +90,10 @@ import androidx.compose.ui.util.fastFirstOrNull
 import com.dn0ne.player.R
 import com.dn0ne.player.app.presentation.components.ProviderText
 import com.dn0ne.player.app.presentation.components.CoverArt
+import com.dn0ne.player.app.presentation.components.FullArtworkBlurBackdrop
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
+import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
+import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -148,8 +152,17 @@ fun LyricsSheet(
         mutableStateOf(false)
     }
 
+    val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
+    val resolvedArtworkBackdrop = LocalResolvedArtworkBackdrop.current
+    val isDarkBackdrop = LocalArtworkBackdropDarkTheme.current
+    val effectiveContentColor = if (useAlbumCoverBackdrop) {
+        if (isDarkBackdrop) Color.White else MaterialTheme.colorScheme.onSurface
+    } else {
+        contentColor
+    }
+
     CompositionLocalProvider(
-        LocalContentColor provides contentColor
+        LocalContentColor provides effectiveContentColor
     ) {
         val listState = rememberLazyListState()
         val coroutineScope = rememberCoroutineScope()
@@ -170,10 +183,23 @@ fun LyricsSheet(
             }
         }
 
+        Box(modifier = modifier.fillMaxSize()) {
+            if (useAlbumCoverBackdrop) {
+                FullArtworkBlurBackdrop(
+                    image = resolvedArtworkBackdrop?.fullBlur,
+                    isDarkTheme = isDarkBackdrop,
+                    fallbackColor = containerColor,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .background(color = containerColor)
+                .then(
+                    if (useAlbumCoverBackdrop) Modifier
+                    else Modifier.background(color = containerColor)
+                )
                 .safeDrawingPadding()
         ) {
             playbackState.currentTrack?.let { track ->
@@ -203,7 +229,12 @@ fun LyricsSheet(
                             .widthIn(max = cardMaxWidth)
                             .clip(RoundedCornerShape(32.dp))
                             .background(
-                                Color.Black.copy(alpha = 0.32f).compositeOver(containerColor)
+                                if (useAlbumCoverBackdrop) {
+                                    if (isDarkBackdrop) Color.Black.copy(alpha = 0.34f)
+                                    else Color.White.copy(alpha = 0.45f)
+                                } else {
+                                    Color.Black.copy(alpha = 0.32f).compositeOver(containerColor)
+                                }
                             )
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
@@ -223,14 +254,14 @@ fun LyricsSheet(
                                 text = track.title ?: context.resources.getString(R.string.unknown_title),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = contentColor,
+                                color = effectiveContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = track.artist ?: context.resources.getString(R.string.unknown_artist),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = contentColor.copy(alpha = 0.78f),
+                                color = effectiveContentColor.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -462,6 +493,7 @@ fun LyricsSheet(
                     )
                 }
             }
+        }
         }
 
         if (showLyricsEditSheet) {

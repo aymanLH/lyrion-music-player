@@ -275,13 +275,30 @@ fun FullArtworkBlurBackdrop(
 }
 
 /**
- * BitChord's bottom feather mask: smoothly melts the lower [fraction] of the
- * full-bleed album cover into the [ArtworkMeshBackdrop] directly underneath.
+ * BitChord's feather mask: smoothly melts the lower [bottomFraction] (and optional
+ * upper [topFraction]) of the full-bleed album cover into the [ArtworkMeshBackdrop].
  */
-fun Modifier.artworkBottomFade(fraction: Float = 0.44f): Modifier = this
+fun Modifier.artworkBottomFade(
+    fraction: Float = 0.44f,
+    topFraction: Float = 0f,
+): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
+        if (topFraction > 0f) {
+            val topEnd = topFraction.coerceIn(0.05f, 0.45f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
+                        val t = i / FADE_CURVE_STOPS.toFloat()
+                        t to Color.Black.copy(alpha = smootherStep(t))
+                    },
+                    startY = 0f,
+                    endY = size.height * topEnd,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = Array(FADE_CURVE_STOPS + 1) { i ->

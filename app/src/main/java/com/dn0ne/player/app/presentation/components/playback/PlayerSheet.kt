@@ -617,8 +617,9 @@ fun ExpandedPlayer(
                     )
             ) {
                 val context = LocalContext.current
-                val coverHeight = maxWidth
-                val seamHeight = coverHeight * 0.94f
+                val coverTopOffset = 44.dp
+                val coverHeight = maxWidth * 1.06f
+                val seamHeight = coverTopOffset + coverHeight * 0.90f
                 val currentTrack by remember {
                     derivedStateOf { playbackState.currentTrack!! }
                 }
@@ -632,18 +633,19 @@ fun ExpandedPlayer(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 2. Full-bleed edge-to-edge album cover at its natural 1:1 rectangle
-                // (no extra zoom/side crop, no rounded edges), fading smoothly into the mesh.
+                // 2. Full-bleed edge-to-edge album cover lowered slightly below the status bar
+                // and expanded just slightly so all sides remain visible and fade seamlessly.
                 PlayerCoverPager(
                     playbackState = playbackState,
                     onCoverArtLoaded = onCoverArtLoaded,
                     onSeekToQueueIndex = onSeekToQueueIndex,
-                    fillBounds = false,
+                    fillBounds = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1f)
+                        .padding(top = coverTopOffset)
+                        .height(coverHeight)
                         .align(Alignment.TopCenter)
-                        .artworkBottomFade(fraction = 0.42f),
+                        .artworkBottomFade(fraction = 0.40f, topFraction = 0.16f),
                 )
 
                 // Soft subtle top gradient so the existing top buttons remain crisp on bright covers.
