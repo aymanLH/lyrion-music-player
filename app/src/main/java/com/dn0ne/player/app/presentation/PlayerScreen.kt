@@ -116,15 +116,10 @@ import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.domain.track.filterPlaylists
 import com.dn0ne.player.app.domain.track.filterTracks
-import com.dn0ne.player.app.presentation.components.BlurredCoverBackdrop
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverActive
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverBitmap
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverScrimAlpha
 import com.dn0ne.player.app.presentation.components.PlaylistSortButton
 import com.dn0ne.player.app.presentation.components.ShufflePlayButton
 import com.dn0ne.player.app.presentation.components.TrackSortButton
 import com.dn0ne.player.app.presentation.components.rememberNewlyAddedTrackUris
-import com.dn0ne.player.app.presentation.components.resolveBlurredBackdropBitmap
 import com.dn0ne.player.app.presentation.components.playback.PlayerSheet
 import com.dn0ne.player.app.presentation.components.playlist.AddToOrCreatePlaylistBottomSheet
 import com.dn0ne.player.app.presentation.components.playlist.DeletePlaylistDialog
@@ -290,36 +285,6 @@ fun PlayerScreen(
         Theme.PaletteStyle.Fidelity -> PaletteStyle.Fidelity
         Theme.PaletteStyle.Content -> PaletteStyle.Content
         Theme.PaletteStyle.AlbumCover -> PaletteStyle.Fidelity
-        Theme.PaletteStyle.AlbumCoverBackdrop -> PaletteStyle.Fidelity
-    }
-
-    val useBlurredCoverBackdrop = paletteStyle == Theme.PaletteStyle.AlbumCoverBackdrop
-    val recentCoverArtUris by viewModel.settings.recentCoverArtUris.collectAsState()
-    val currentCoverArtUri = currentTrack?.coverArtUri?.toString()
-    val backdropContext = LocalContext.current
-    var resolvedBackdropBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(useBlurredCoverBackdrop, currentCoverArtUri, recentCoverArtUris) {
-        if (!useBlurredCoverBackdrop) return@LaunchedEffect
-        val candidates = buildList {
-            if (!currentCoverArtUri.isNullOrBlank()) add(currentCoverArtUri)
-            addAll(recentCoverArtUris)
-        }
-        val resolved = resolveBlurredBackdropBitmap(backdropContext, candidates)
-        if (resolved != null) {
-            resolvedBackdropBitmap = resolved.bitmap
-            if (resolved.uri == currentCoverArtUri) {
-                viewModel.settings.recordCoverArtUri(resolved.uri)
-            }
-        }
-    }
-
-    val backdropScrimAlpha = remember(colorIntensity, isDarkTheme) {
-        if (isDarkTheme) {
-            (0.58f - colorIntensity * 0.30f).coerceIn(0.24f, 0.62f)
-        } else {
-            (0.48f - colorIntensity * 0.24f).coerceIn(0.22f, 0.52f)
-        }
     }
 
     // The palette styles cap chroma (TonalSpot tops out around 36), which makes
@@ -382,26 +347,13 @@ fun PlayerScreen(
         CompositionLocalProvider(
             LocalIndication provides ripple,
             LocalRippleConfiguration provides rippleConfiguration,
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-            LocalBlurredCoverActive provides useBlurredCoverBackdrop,
-            LocalBlurredCoverBitmap provides resolvedBackdropBitmap,
-            LocalBlurredCoverScrimAlpha provides backdropScrimAlpha,
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface
         ) {
 
             Box(
                 modifier = modifier
                     .background(color = MaterialTheme.colorScheme.background)
             ) {
-                if (useBlurredCoverBackdrop) {
-                    BlurredCoverBackdrop(
-                        bitmap = resolvedBackdropBitmap,
-                        isDarkTheme = isDarkTheme,
-                        scrimAlpha = (backdropScrimAlpha + 0.14f).coerceAtMost(0.72f),
-                        fallbackColor = MaterialTheme.colorScheme.background,
-                        animate = !playbackState.isPlayerExpanded,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
                 val context = LocalContext.current
                 var tracksAwaitingDeleteConfirmation by remember { mutableStateOf<List<Track>?>(null) }
                 var playlistsAwaitingDeleteConfirmation by remember { mutableStateOf<List<Playlist>?>(null) }
@@ -1205,16 +1157,10 @@ fun PlayerScreen(
                                     viewModel.onEvent(PlayerScreenEvent.OnRepeatModeClick)
                                 },
                                 onCoverArtLoaded = { trackId, bitmap ->
-                                    val activeTrack = viewModel.playbackState.value.currentTrack
-                                    val activeTrackId = activeTrack?.uri?.toString()
+                                    val activeTrackId = viewModel.playbackState.value.currentTrack?.uri?.toString()
                                     if (trackId == activeTrackId) {
                                         if (BuildConfig.DEBUG) {
                                             Log.d("YT_DEBUG", "Theme cover callback trackId=$trackId bitmap=${bitmap != null}")
-                                        }
-                                        if (bitmap != null) {
-                                            activeTrack.coverArtUri?.toString()?.let { coverUri ->
-                                                viewModel.settings.recordCoverArtUri(coverUri)
-                                            }
                                         }
                                         solidCoverColor = null
                                         coverArtBitmap = bitmap
@@ -1728,11 +1674,7 @@ fun MainPlayerScreen(
 
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.background(
-                                color = if (LocalBlurredCoverActive.current) {
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.65f)
-                                } else MaterialTheme.colorScheme.background
-                            )
+                            modifier = Modifier.background(color = MaterialTheme.colorScheme.background)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(

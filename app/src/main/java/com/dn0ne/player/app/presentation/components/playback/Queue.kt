@@ -58,7 +58,6 @@ import com.dn0ne.player.app.presentation.ScrollToTopAndLocateButtons
 import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.domain.track.filterTracks
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverActive
 import com.dn0ne.player.app.presentation.components.TrackListFadeInSpec
 import com.dn0ne.player.app.presentation.components.TrackListFadeOutSpec
 import com.dn0ne.player.app.presentation.components.TrackListPlacementSpec
@@ -244,11 +243,7 @@ fun Queue(
             contentHorizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    color = if (LocalBlurredCoverActive.current) {
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
-                    } else MaterialTheme.colorScheme.background
-                )
+                .background(color = MaterialTheme.colorScheme.background)
                 .safeDrawingPadding()
         ) {
             itemsIndexed(

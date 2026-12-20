@@ -109,11 +109,7 @@ import com.dn0ne.player.R
 import com.dn0ne.player.app.domain.playback.RepeatMode
 import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
-import com.dn0ne.player.app.presentation.components.BlurredCoverBackdrop
 import com.dn0ne.player.app.presentation.components.CoverArt
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverActive
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverBitmap
-import com.dn0ne.player.app.presentation.components.LocalBlurredCoverScrimAlpha
 import com.dn0ne.player.app.presentation.components.TrackMenuButton
 import com.dn0ne.player.app.presentation.components.isSystemInLandscapeOrientation
 import com.dn0ne.player.app.presentation.components.settings.Theme
@@ -190,16 +186,6 @@ fun PlayerSheet(
         }
     }
 
-    val useBlurredCoverBackdrop = LocalBlurredCoverActive.current
-    val blurredCoverBitmap = LocalBlurredCoverBitmap.current
-    val blurredCoverScrimAlpha = LocalBlurredCoverScrimAlpha.current
-    val appearanceForBackdrop by settings.appearance.collectAsState()
-    val isDarkForBackdrop = when (appearanceForBackdrop) {
-        Theme.Appearance.System -> isSystemInDarkTheme()
-        Theme.Appearance.Light -> false
-        Theme.Appearance.Dark -> true
-    }
-
     AnimatedContent(
         targetState = isExpanded,
         label = "player-content",
@@ -269,17 +255,10 @@ fun PlayerSheet(
                 }
             )
             .background(
-                color = when {
-                    useBlurredCoverBackdrop && isExpanded -> Color.Transparent
-                    useBlurredCoverBackdrop && !isExpanded -> {
-                        if (isDarkForBackdrop) {
-                            Color.Black.copy(alpha = 0.48f)
-                        } else {
-                            Color.White.copy(alpha = 0.62f)
-                        }
-                    }
-                    isExpanded -> MaterialTheme.colorScheme.surfaceContainer
-                    else -> Color.White.copy(alpha = 0.14f)
+                color = if (isExpanded) {
+                    MaterialTheme.colorScheme.surfaceContainer
+                } else {
+                    Color.White.copy(alpha = 0.14f)
                         .compositeOver(MaterialTheme.colorScheme.background)
                 }
             )
@@ -327,85 +306,72 @@ fun PlayerSheet(
                     Theme.Appearance.Dark -> true
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (useBlurredCoverBackdrop) {
-                        BlurredCoverBackdrop(
-                            bitmap = blurredCoverBitmap,
-                            isDarkTheme = isDarkTheme,
-                            scrimAlpha = blurredCoverScrimAlpha,
-                            fallbackColor = MaterialTheme.colorScheme.surfaceContainer,
-                            animate = true,
-                            modifier = Modifier.fillMaxSize(),
+                ExpandedPlayer(
+                    playbackStateFlow = playbackStateFlow,
+                    canShowJumpButtons = canShowJumpButtons,
+                    onSeekTo = onSeekTo,
+                    onPauseClick = onPauseClick,
+                    onPlayClick = onPlayClick,
+                    onSeekToNextClick = onSeekToNextClick,
+                    onSeekToPreviousClick = onSeekToPreviousClick,
+                    onHideClick = {
+                        onPlayerExpandedChange(false)
+                        translationY.updateBounds(
+                            lowerBound = -thresholdY,
+                            upperBound = 0f
                         )
-                    }
+                    },
+                    onShuffleClick = onShuffleClick,
+                    onRepeatModeClick = onRepeatModeClick,
+                    onCoverArtLoaded = onCoverArtLoaded,
+                    onSeekToQueueIndex = onSeekToQueueIndex,
+                    onPlayNextClick = onPlayNextClick,
+                    onAddToQueueClick = onAddToQueueClick,
+                    onAddToPlaylistClick = onAddToPlaylistClick,
+                    onViewTrackInfoClick = onViewTrackInfoClick,
+                    onGoToAlbumClick = onGoToAlbumClick,
+                    onGoToArtistClick = onGoToArtistClick,
+                    onLyricsSheetExpandedChange = onLyricsSheetExpandedChange,
+                    onLyricsClick = onLyricsClick,
+                    onPasteLyricsClick = onPasteLyricsClick,
+                    onPickLyricsClick = onPickLyricsClick,
+                    onFetchLyricsFromRemoteClick = onFetchLyricsFromRemoteClick,
+                    lyricsTextStyle = MaterialTheme.typography.headlineMedium
+                        .copy(
+                            fontSize = settings.lyricsFontSize,
+                            lineHeight = settings.lyricsLineHeight,
+                            letterSpacing = settings.lyricsLetterSpacing,
+                            textAlign = settings.lyricsAlignment,
+                            fontWeight = FontWeight(settings.lyricsFontWeight),
+                        ),
+                    lyricsContainerColor = when {
+                        settings.useDarkPaletteOnLyricsSheet && !isDarkTheme -> {
+                            MaterialTheme.colorScheme.primary
+                        }
 
-                    ExpandedPlayer(
-                        playbackStateFlow = playbackStateFlow,
-                        canShowJumpButtons = canShowJumpButtons,
-                        onSeekTo = onSeekTo,
-                        onPauseClick = onPauseClick,
-                        onPlayClick = onPlayClick,
-                        onSeekToNextClick = onSeekToNextClick,
-                        onSeekToPreviousClick = onSeekToPreviousClick,
-                        onHideClick = {
-                            onPlayerExpandedChange(false)
-                            translationY.updateBounds(
-                                lowerBound = -thresholdY,
-                                upperBound = 0f
-                            )
-                        },
-                        onShuffleClick = onShuffleClick,
-                        onRepeatModeClick = onRepeatModeClick,
-                        onCoverArtLoaded = onCoverArtLoaded,
-                        onSeekToQueueIndex = onSeekToQueueIndex,
-                        onPlayNextClick = onPlayNextClick,
-                        onAddToQueueClick = onAddToQueueClick,
-                        onAddToPlaylistClick = onAddToPlaylistClick,
-                        onViewTrackInfoClick = onViewTrackInfoClick,
-                        onGoToAlbumClick = onGoToAlbumClick,
-                        onGoToArtistClick = onGoToArtistClick,
-                        onLyricsSheetExpandedChange = onLyricsSheetExpandedChange,
-                        onLyricsClick = onLyricsClick,
-                        onPasteLyricsClick = onPasteLyricsClick,
-                        onPickLyricsClick = onPickLyricsClick,
-                        onFetchLyricsFromRemoteClick = onFetchLyricsFromRemoteClick,
-                        lyricsTextStyle = MaterialTheme.typography.headlineMedium
-                            .copy(
-                                fontSize = settings.lyricsFontSize,
-                                lineHeight = settings.lyricsLineHeight,
-                                letterSpacing = settings.lyricsLetterSpacing,
-                                textAlign = settings.lyricsAlignment,
-                                fontWeight = FontWeight(settings.lyricsFontWeight),
-                            ),
-                        lyricsContainerColor = when {
-                            settings.useDarkPaletteOnLyricsSheet && !isDarkTheme -> {
-                                MaterialTheme.colorScheme.primary
+                        else -> {
+                            if (!amoledDarkTheme) {
+                                MaterialTheme.colorScheme.inversePrimary
+                            } else {
+                                MaterialTheme.colorScheme.background
                             }
-
-                            else -> {
-                                if (!amoledDarkTheme) {
-                                    MaterialTheme.colorScheme.inversePrimary
-                                } else {
-                                    MaterialTheme.colorScheme.background
-                                }
-                            }
-                        },
-                        lyricsContentColor = when {
-                            settings.useDarkPaletteOnLyricsSheet && !isDarkTheme -> {
-                                MaterialTheme.colorScheme.surface
-                            }
-                            else -> MaterialTheme.colorScheme.inverseSurface
-                        },
-                        onRemoveFromQueueClick = onRemoveFromQueueClick,
-                        onReorderingQueue = onReorderingQueue,
-                        onTrackClick = onTrackClick,
-                        modifier = Modifier.clickable(
-                            onClick = {},
-                            interactionSource = null,
-                            indication = null
-                        )
+                        }
+                    },
+                    lyricsContentColor = when {
+                        settings.useDarkPaletteOnLyricsSheet && !isDarkTheme -> {
+                            MaterialTheme.colorScheme.surface
+                        }
+                        else -> MaterialTheme.colorScheme.inverseSurface
+                    },
+                    onRemoveFromQueueClick = onRemoveFromQueueClick,
+                    onReorderingQueue = onReorderingQueue,
+                    onTrackClick = onTrackClick,
+                    modifier = Modifier.clickable(
+                        onClick = {},
+                        interactionSource = null,
+                        indication = null
                     )
-                }
+                )
             }
         }
     }
