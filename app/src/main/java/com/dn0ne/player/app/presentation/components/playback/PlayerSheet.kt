@@ -719,7 +719,7 @@ fun ExpandedPlayer(
                                 imageVector = Icons.Rounded.Shuffle,
                                 contentDescription = context.resources.getString(R.string.shuffle_toggle),
                                 tint = if (playbackState.shuffleEnabled) {
-                                    MaterialTheme.colorScheme.primary
+                                    topBarIconTint
                                 } else {
                                     topBarIconTint.copy(alpha = 0.38f)
                                 }
@@ -735,9 +735,9 @@ fun ExpandedPlayer(
                                 },
                                 contentDescription = context.resources.getString(R.string.repeat_mode_toggle),
                                 tint = if (playbackState.repeatMode == RepeatMode.Off) {
-                                    topBarIconTint.copy(alpha = 0.45f)
+                                    topBarIconTint.copy(alpha = 0.38f)
                                 } else {
-                                    MaterialTheme.colorScheme.primary
+                                    topBarIconTint
                                 }
                             )
                         }
@@ -889,7 +889,7 @@ fun ExpandedPlayer(
                                 imageVector = Icons.Rounded.Shuffle,
                                 contentDescription = context.resources.getString(R.string.shuffle_toggle),
                                 tint = if (playbackState.shuffleEnabled) {
-                                    MaterialTheme.colorScheme.primary
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                 }
@@ -909,7 +909,7 @@ fun ExpandedPlayer(
                                 tint = if (playbackState.repeatMode == RepeatMode.Off) {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                 } else {
-                                    MaterialTheme.colorScheme.primary
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
                         }
@@ -1080,7 +1080,7 @@ fun ExpandedPlayer(
                                         imageVector = Icons.Rounded.Shuffle,
                                         contentDescription = context.resources.getString(R.string.shuffle_toggle),
                                         tint = if (playbackState.shuffleEnabled) {
-                                            MaterialTheme.colorScheme.primary
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                         }
@@ -1100,7 +1100,7 @@ fun ExpandedPlayer(
                                         tint = if (playbackState.repeatMode == RepeatMode.Off) {
                                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                         } else {
-                                            MaterialTheme.colorScheme.primary
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                     )
                                 }
