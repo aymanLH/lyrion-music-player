@@ -119,6 +119,7 @@ import com.dn0ne.player.app.domain.track.filterTracks
 import com.dn0ne.player.app.presentation.components.PlaylistSortButton
 import com.dn0ne.player.app.presentation.components.ShufflePlayButton
 import com.dn0ne.player.app.presentation.components.TrackSortButton
+import com.dn0ne.player.app.presentation.components.rememberNewlyAddedTrackUris
 import com.dn0ne.player.app.presentation.components.playback.PlayerSheet
 import com.dn0ne.player.app.presentation.components.playlist.AddToOrCreatePlaylistBottomSheet
 import com.dn0ne.player.app.presentation.components.playlist.DeletePlaylistDialog
@@ -1461,6 +1462,14 @@ fun MainPlayerScreen(
         mutableStateListOf<Playlist>()
     }
 
+    val tracksGridState = topBarTabs.indexOf(Tab.Tracks).takeIf { it >= 0 }?.let {
+        gridStates.getOrNull(it)
+    }
+    val newlyAddedTrackUris = rememberNewlyAddedTrackUris(
+        tracks = trackList,
+        gridState = tracksGridState,
+    )
+
     val topBarContent by remember {
         derivedStateOf {
             when {
@@ -1836,7 +1845,8 @@ fun MainPlayerScreen(
                             isInSelectionMode = true
                             selectedTracks.add(it)
                         },
-                        onDeleteTrackClick = { onDeleteTracksClick(listOf(it)) }
+                        onDeleteTrackClick = { onDeleteTracksClick(listOf(it)) },
+                        newlyAddedUris = newlyAddedTrackUris,
                     )
                 } else {
                     selectionList(

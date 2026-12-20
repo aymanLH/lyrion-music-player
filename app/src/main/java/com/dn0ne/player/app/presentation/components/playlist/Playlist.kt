@@ -52,6 +52,7 @@ import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.domain.track.filterTracks
 import com.dn0ne.player.app.presentation.components.ShufflePlayButton
 import com.dn0ne.player.app.presentation.components.TrackSortButton
+import com.dn0ne.player.app.presentation.components.rememberNewlyAddedTrackUris
 import com.dn0ne.player.app.presentation.components.selection.selectionList
 import com.dn0ne.player.app.presentation.components.topbar.LazyColumnWithCollapsibleTopBar
 import com.dn0ne.player.app.presentation.components.topbar.TopBarContent
@@ -101,6 +102,10 @@ fun Playlist(
     val selectedTracks = remember {
         mutableStateListOf<Track>()
     }
+    val newlyAddedTrackUris = rememberNewlyAddedTrackUris(
+        tracks = playlist.trackList,
+        listState = listState,
+    )
 
     val topBarContent by remember {
         derivedStateOf {
@@ -383,7 +388,8 @@ fun Playlist(
                 onLongClick = {
                     isInSelectionMode = true
                     selectedTracks.add(it)
-                }
+                },
+                newlyAddedUris = newlyAddedTrackUris,
             )
         } else {
             selectionList(

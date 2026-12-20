@@ -64,6 +64,9 @@ import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.domain.track.filterTracks
 import com.dn0ne.player.app.presentation.components.NothingYet
+import com.dn0ne.player.app.presentation.components.TrackListFadeInSpec
+import com.dn0ne.player.app.presentation.components.TrackListFadeOutSpec
+import com.dn0ne.player.app.presentation.components.TrackListPlacementSpec
 import com.dn0ne.player.app.presentation.components.topbar.LazyColumnWithCollapsibleTopBar
 import com.dn0ne.player.app.presentation.components.TrackListItem
 import com.dn0ne.player.app.presentation.components.selection.selectionList
@@ -432,7 +435,11 @@ fun MutablePlaylist(
                 ReorderableItem(
                     state = reorderableListState,
                     key = "${track.uri}",
-                    animateItemModifier = Modifier.animateItem(fadeInSpec = null),
+                    animateItemModifier = Modifier.animateItem(
+                        fadeInSpec = TrackListFadeInSpec,
+                        placementSpec = TrackListPlacementSpec,
+                        fadeOutSpec = TrackListFadeOutSpec,
+                    ),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 ) { isDragging ->
                     val scale by animateFloatAsState(
