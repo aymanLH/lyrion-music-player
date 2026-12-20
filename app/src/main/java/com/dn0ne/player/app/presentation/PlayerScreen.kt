@@ -346,7 +346,9 @@ fun PlayerScreen(
     ) {
         val baseScheme = MaterialTheme.colorScheme
         val displayedScheme = remember(baseScheme, paletteStyle, colorToApply, colorIntensity) {
-            if (paletteStyle == Theme.PaletteStyle.AlbumCover) {
+            if (paletteStyle == Theme.PaletteStyle.AlbumCover ||
+                paletteStyle == Theme.PaletteStyle.AlbumCoverBackdrop
+            ) {
                 val coverTint = colorToApply.boostChroma(colorIntensity, 100.0, coverSeedChroma)
                 val backgroundTint = 0.10f + colorIntensity * 0.24f
                 val containerTint = 0.08f + colorIntensity * 0.18f

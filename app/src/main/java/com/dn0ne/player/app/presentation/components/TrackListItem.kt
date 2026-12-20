@@ -52,7 +52,13 @@ fun TrackListItem(
                 onClick()
             }
             .background(
-                color = if (isCurrent) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent
+                color = if (isCurrent) {
+                    if (LocalAlbumCoverBackdropActive.current) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    }
+                } else Color.Transparent
             )
             .padding(vertical = 8.dp)
             .padding(start = 8.dp, end = if (dragHandle != null) 8.dp else 0.dp),

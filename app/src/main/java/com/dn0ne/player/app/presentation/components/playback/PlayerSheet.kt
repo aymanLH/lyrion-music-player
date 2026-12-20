@@ -617,8 +617,8 @@ fun ExpandedPlayer(
                     )
             ) {
                 val context = LocalContext.current
-                val heroHeight = maxHeight * 0.62f
-                val seamHeight = heroHeight * 0.92f
+                val coverHeight = maxWidth
+                val seamHeight = coverHeight * 0.94f
                 val currentTrack by remember {
                     derivedStateOf { playbackState.currentTrack!! }
                 }
@@ -632,17 +632,18 @@ fun ExpandedPlayer(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 2. Full-bleed edge-to-edge album cover across the top, fading smoothly into the mesh.
+                // 2. Full-bleed edge-to-edge album cover at its natural 1:1 rectangle
+                // (no extra zoom/side crop, no rounded edges), fading smoothly into the mesh.
                 PlayerCoverPager(
                     playbackState = playbackState,
                     onCoverArtLoaded = onCoverArtLoaded,
                     onSeekToQueueIndex = onSeekToQueueIndex,
-                    fillBounds = true,
+                    fillBounds = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(heroHeight)
+                        .aspectRatio(1f)
                         .align(Alignment.TopCenter)
-                        .artworkBottomFade(fraction = 0.44f),
+                        .artworkBottomFade(fraction = 0.42f),
                 )
 
                 // Soft subtle top gradient so the existing top buttons remain crisp on bright covers.
@@ -707,7 +708,7 @@ fun ExpandedPlayer(
                                 tint = if (playbackState.shuffleEnabled) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    topBarIconTint
+                                    topBarIconTint.copy(alpha = 0.38f)
                                 }
                             )
                         }
@@ -742,60 +743,73 @@ fun ExpandedPlayer(
                     }
                 }
 
-                // 4. Exact same title, artist, and PlaybackControl anchored over the lower faded backdrop.
-                Column(
+                // 4. Keep title, artist, slider, and controls at their EXACT original position
+                // by mirroring the original centered Column geometry with a cover-sized spacer.
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
+                        .fillMaxSize()
                         .safeDrawingPadding()
-                        .padding(horizontal = 28.dp)
-                        .padding(bottom = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    AnimatedContent(
-                        targetState = currentTrack,
-                        label = "title-artist-text-animation",
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { track ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = track.title
-                                    ?: context.resources.getString(R.string.unknown_title),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDarkBackdrop) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.basicMarquee()
-                            )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                        )
 
-                            Text(
-                                text = track.artist
-                                    ?: context.resources.getString(R.string.unknown_artist),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (isDarkBackdrop) {
-                                    Color.White.copy(alpha = 0.78f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.basicMarquee()
-                            )
+                        Spacer(modifier = Modifier.height(28.dp))
+
+                        AnimatedContent(
+                            targetState = currentTrack,
+                            label = "title-artist-text-animation",
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { track ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = track.title
+                                        ?: context.resources.getString(R.string.unknown_title),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDarkBackdrop) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.basicMarquee()
+                                )
+
+                                Text(
+                                    text = track.artist
+                                        ?: context.resources.getString(R.string.unknown_artist),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isDarkBackdrop) {
+                                        Color.White.copy(alpha = 0.78f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        PlaybackControl(
+                            playbackStateFlow = playbackStateFlow,
+                            onPlayClick = onPlayClick,
+                            onPauseClick = onPauseClick,
+                            onSeekTo = onSeekTo,
+                            onSeekToNextClick = onSeekToNextClick,
+                            onSeekToPreviousClick = onSeekToPreviousClick,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    PlaybackControl(
-                        playbackStateFlow = playbackStateFlow,
-                        onPlayClick = onPlayClick,
-                        onPauseClick = onPauseClick,
-                        onSeekTo = onSeekTo,
-                        onSeekToNextClick = onSeekToNextClick,
-                        onSeekToPreviousClick = onSeekToPreviousClick,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         } else {
@@ -863,7 +877,7 @@ fun ExpandedPlayer(
                                 tint = if (playbackState.shuffleEnabled) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                 }
                             )
                         }
@@ -1053,7 +1067,7 @@ fun ExpandedPlayer(
                                         tint = if (playbackState.shuffleEnabled) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                         }
                                     )
                                 }
