@@ -25,11 +25,12 @@ import coil3.toBitmap
 fun CoverArt(
     uri: Uri,
     onCoverArtLoaded: (ImageBitmap?) -> Unit = {},
+    fillBounds: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
-            .aspectRatio(1f)
+            .then(if (fillBounds) Modifier else Modifier.aspectRatio(1f))
             .background(color = MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center
     ) {
@@ -59,7 +60,7 @@ fun CoverArt(
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()
-                .aspectRatio(1f)
+                .then(if (fillBounds) Modifier else Modifier.aspectRatio(1f))
         )
     }
 }

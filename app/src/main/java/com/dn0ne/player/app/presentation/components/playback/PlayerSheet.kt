@@ -33,6 +33,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -83,6 +84,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
@@ -109,7 +111,12 @@ import com.dn0ne.player.R
 import com.dn0ne.player.app.domain.playback.RepeatMode
 import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
+import com.dn0ne.player.app.presentation.components.ArtworkMeshBackdrop
 import com.dn0ne.player.app.presentation.components.CoverArt
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
+import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
+import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
+import com.dn0ne.player.app.presentation.components.artworkBottomFade
 import com.dn0ne.player.app.presentation.components.TrackMenuButton
 import com.dn0ne.player.app.presentation.components.isSystemInLandscapeOrientation
 import com.dn0ne.player.app.presentation.components.settings.Theme
@@ -589,7 +596,209 @@ fun ExpandedPlayer(
         mutableStateOf(false)
     }
 
+    val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
+    val resolvedArtworkBackdrop = LocalResolvedArtworkBackdrop.current
+    val isDarkBackdrop = LocalArtworkBackdropDarkTheme.current
+    val topBarIconTint = if (useAlbumCoverBackdrop) {
+        if (isDarkBackdrop) Color.White.copy(alpha = 0.92f) else MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Box {
+        if (useAlbumCoverBackdrop && !isSystemInLandscapeOrientation()) {
+            BoxWithConstraints(
+                modifier = modifier
+                    .fillMaxSize()
+                    .clickable(
+                        onClick = {},
+                        interactionSource = null,
+                        indication = null
+                    )
+            ) {
+                val context = LocalContext.current
+                val heroHeight = maxHeight * 0.62f
+                val seamHeight = heroHeight * 0.92f
+                val currentTrack by remember {
+                    derivedStateOf { playbackState.currentTrack!! }
+                }
+
+                // 1. BitChord's seam-anchored mesh backdrop filling the entire player.
+                ArtworkMeshBackdrop(
+                    mesh = resolvedArtworkBackdrop?.mesh,
+                    isDarkTheme = isDarkBackdrop,
+                    seam = { seamHeight },
+                    fallback = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // 2. Full-bleed edge-to-edge album cover across the top, fading smoothly into the mesh.
+                PlayerCoverPager(
+                    playbackState = playbackState,
+                    onCoverArtLoaded = onCoverArtLoaded,
+                    onSeekToQueueIndex = onSeekToQueueIndex,
+                    fillBounds = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .align(Alignment.TopCenter)
+                        .artworkBottomFade(fraction = 0.44f),
+                )
+
+                // Soft subtle top gradient so the existing top buttons remain crisp on bright covers.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to (if (isDarkBackdrop) Color.Black else Color.White).copy(alpha = 0.40f),
+                                1f to Color.Transparent,
+                            )
+                        )
+                )
+
+                // 3. Exact same top bar buttons & position.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .safeDrawingPadding()
+                        .padding(horizontal = 28.dp)
+                        .padding(top = 16.dp)
+                        .align(Alignment.TopCenter),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(onClick = onHideClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = context.resources.getString(R.string.close_player_sheet),
+                            tint = topBarIconTint
+                        )
+                    }
+
+                    Row {
+                        IconButton(onClick = { showQueue = true }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                contentDescription = context.resources.getString(R.string.show_queue),
+                                tint = topBarIconTint
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                onLyricsSheetExpandedChange(true)
+                                onLyricsClick()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lyrics,
+                                contentDescription = context.resources.getString(R.string.show_lyrics),
+                                tint = topBarIconTint
+                            )
+                        }
+
+                        IconButton(onClick = onShuffleClick) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = context.resources.getString(R.string.shuffle_toggle),
+                                tint = if (playbackState.shuffleEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    topBarIconTint
+                                }
+                            )
+                        }
+
+                        IconButton(onClick = onRepeatModeClick) {
+                            Icon(
+                                imageVector = if (playbackState.repeatMode == RepeatMode.RepeatOne) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
+                                },
+                                contentDescription = context.resources.getString(R.string.repeat_mode_toggle),
+                                tint = if (playbackState.repeatMode == RepeatMode.Off) {
+                                    topBarIconTint.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                        }
+
+                        TrackMenuButton(
+                            onPlayNextClick = onPlayNextClick,
+                            onAddToQueueClick = onAddToQueueClick,
+                            onAddToPlaylistClick = onAddToPlaylistClick,
+                            onViewTrackInfoClick = onViewTrackInfoClick,
+                            onGoToAlbumClick = onGoToAlbumClick,
+                            onGoToArtistClick = onGoToArtistClick,
+                            onSleepTimerClick = {
+                                showSleepTimerSheet = true
+                            }
+                        )
+                    }
+                }
+
+                // 4. Exact same title, artist, and PlaybackControl anchored over the lower faded backdrop.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .safeDrawingPadding()
+                        .padding(horizontal = 28.dp)
+                        .padding(bottom = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AnimatedContent(
+                        targetState = currentTrack,
+                        label = "title-artist-text-animation",
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { track ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = track.title
+                                    ?: context.resources.getString(R.string.unknown_title),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isDarkBackdrop) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.basicMarquee()
+                            )
+
+                            Text(
+                                text = track.artist
+                                    ?: context.resources.getString(R.string.unknown_artist),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isDarkBackdrop) {
+                                    Color.White.copy(alpha = 0.78f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.basicMarquee()
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    PlaybackControl(
+                        playbackStateFlow = playbackStateFlow,
+                        onPlayClick = onPlayClick,
+                        onPauseClick = onPauseClick,
+                        onSeekTo = onSeekTo,
+                        onSeekToNextClick = onSeekToNextClick,
+                        onSeekToPreviousClick = onSeekToPreviousClick,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -938,6 +1147,7 @@ fun ExpandedPlayer(
                 }
             }
         }
+        }
 
         AnimatedVisibility(
             visible = showLyricsSheet,
@@ -1073,6 +1283,7 @@ private fun PlayerCoverPager(
     playbackState: PlaybackState,
     onCoverArtLoaded: (String, ImageBitmap?) -> Unit,
     onSeekToQueueIndex: (Int) -> Unit,
+    fillBounds: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val queue = playbackState.playlist?.trackList.orEmpty()
@@ -1305,6 +1516,7 @@ private fun PlayerCoverPager(
         val trackId = track.uri.toString()
         CoverArt(
             uri = track.coverArtUri,
+            fillBounds = fillBounds,
             onCoverArtLoaded = { bitmap ->
                 bitmaps[trackId] = bitmap
                 if (page == pagerState.settledPage && !pagerState.isScrollInProgress) {

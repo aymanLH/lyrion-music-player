@@ -116,10 +116,16 @@ import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.domain.track.filterPlaylists
 import com.dn0ne.player.app.domain.track.filterTracks
+import com.dn0ne.player.app.presentation.components.FullArtworkBlurBackdrop
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
+import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
+import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
 import com.dn0ne.player.app.presentation.components.PlaylistSortButton
+import com.dn0ne.player.app.presentation.components.ResolvedArtworkBackdrop
 import com.dn0ne.player.app.presentation.components.ShufflePlayButton
 import com.dn0ne.player.app.presentation.components.TrackSortButton
 import com.dn0ne.player.app.presentation.components.rememberNewlyAddedTrackUris
+import com.dn0ne.player.app.presentation.components.resolveArtworkBackdrop
 import com.dn0ne.player.app.presentation.components.playback.PlayerSheet
 import com.dn0ne.player.app.presentation.components.playlist.AddToOrCreatePlaylistBottomSheet
 import com.dn0ne.player.app.presentation.components.playlist.DeletePlaylistDialog
@@ -285,6 +291,28 @@ fun PlayerScreen(
         Theme.PaletteStyle.Fidelity -> PaletteStyle.Fidelity
         Theme.PaletteStyle.Content -> PaletteStyle.Content
         Theme.PaletteStyle.AlbumCover -> PaletteStyle.Fidelity
+        Theme.PaletteStyle.AlbumCoverBackdrop -> PaletteStyle.Fidelity
+    }
+
+    val useAlbumCoverBackdrop = paletteStyle == Theme.PaletteStyle.AlbumCoverBackdrop
+    val recentCoverArtUris by viewModel.settings.recentCoverArtUris.collectAsState()
+    val currentCoverArtUri = currentTrack?.coverArtUri?.toString()
+    val backdropContext = LocalContext.current
+    var resolvedArtworkBackdrop by remember { mutableStateOf<ResolvedArtworkBackdrop?>(null) }
+
+    LaunchedEffect(useAlbumCoverBackdrop, currentCoverArtUri, recentCoverArtUris) {
+        if (!useAlbumCoverBackdrop) return@LaunchedEffect
+        val candidates = buildList {
+            if (!currentCoverArtUri.isNullOrBlank()) add(currentCoverArtUri)
+            addAll(recentCoverArtUris)
+        }
+        val resolved = resolveArtworkBackdrop(backdropContext, candidates)
+        if (resolved != null) {
+            resolvedArtworkBackdrop = resolved
+            if (resolved.uri == currentCoverArtUri) {
+                viewModel.settings.recordCoverArtUri(resolved.uri)
+            }
+        }
     }
 
     // The palette styles cap chroma (TonalSpot tops out around 36), which makes
@@ -347,13 +375,24 @@ fun PlayerScreen(
         CompositionLocalProvider(
             LocalIndication provides ripple,
             LocalRippleConfiguration provides rippleConfiguration,
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalAlbumCoverBackdropActive provides useAlbumCoverBackdrop,
+            LocalResolvedArtworkBackdrop provides resolvedArtworkBackdrop,
+            LocalArtworkBackdropDarkTheme provides isDarkTheme,
         ) {
 
             Box(
                 modifier = modifier
                     .background(color = MaterialTheme.colorScheme.background)
             ) {
+                if (useAlbumCoverBackdrop) {
+                    FullArtworkBlurBackdrop(
+                        image = resolvedArtworkBackdrop?.fullBlur,
+                        isDarkTheme = isDarkTheme,
+                        fallbackColor = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 val context = LocalContext.current
                 var tracksAwaitingDeleteConfirmation by remember { mutableStateOf<List<Track>?>(null) }
                 var playlistsAwaitingDeleteConfirmation by remember { mutableStateOf<List<Playlist>?>(null) }
@@ -1157,10 +1196,16 @@ fun PlayerScreen(
                                     viewModel.onEvent(PlayerScreenEvent.OnRepeatModeClick)
                                 },
                                 onCoverArtLoaded = { trackId, bitmap ->
-                                    val activeTrackId = viewModel.playbackState.value.currentTrack?.uri?.toString()
+                                    val activeTrack = viewModel.playbackState.value.currentTrack
+                                    val activeTrackId = activeTrack?.uri?.toString()
                                     if (trackId == activeTrackId) {
                                         if (BuildConfig.DEBUG) {
                                             Log.d("YT_DEBUG", "Theme cover callback trackId=$trackId bitmap=${bitmap != null}")
+                                        }
+                                        if (bitmap != null) {
+                                            activeTrack.coverArtUri?.toString()?.let { coverUri ->
+                                                viewModel.settings.recordCoverArtUri(coverUri)
+                                            }
                                         }
                                         solidCoverColor = null
                                         coverArtBitmap = bitmap

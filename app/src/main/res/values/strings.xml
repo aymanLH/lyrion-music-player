@@ -273,7 +273,8 @@
     <string name="palette_monochrome">Monochrome</string>
     <string name="palette_fidelity">Fidelity</string>
     <string name="palette_content">Content</string>
-    <string name="palette_album_cover">Album Cover</string>
+    <string name="palette_album_cover">Album Colour</string>
+    <string name="palette_album_cover_backdrop">Album Cover</string>
 
     <string name="black_theme">Black theme</string>
     <string name="black_theme_explain">Make dark theme truly dark</string>
