@@ -15,6 +15,8 @@ import com.dn0ne.player.app.presentation.components.topbar.Tab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class Settings(context: Context) {
     private val sharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -31,6 +33,7 @@ class Settings(context: Context) {
     private val amoledDarkThemeKey = "amoled-dark-theme"
     private val albumArtThemeSeedKey = "album-art-theme-seed"
     private val albumArtThemeTrackIdKey = "album-art-theme-track-id"
+    private val recentCoverArtUrisKey = "recent-cover-art-uris"
 
     private val lyricsFontSizeKey = "lyrics-font-size"
     private val lyricsFontWeightKey = "lyrics-font-weight"
@@ -156,6 +159,26 @@ class Settings(context: Context) {
         sharedPreferences.edit()
             .putInt(albumArtThemeSeedKey, seedColor)
             .putString(albumArtThemeTrackIdKey, trackId)
+            .apply()
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val _recentCoverArtUris = MutableStateFlow(
+        sharedPreferences.getString(recentCoverArtUrisKey, null)
+            ?.let { raw -> runCatching { json.decodeFromString<List<String>>(raw) }.getOrNull() }
+            ?: emptyList()
+    )
+    val recentCoverArtUris = _recentCoverArtUris.asStateFlow()
+
+    fun recordCoverArtUri(uri: String) {
+        if (uri.isBlank()) return
+        val current = _recentCoverArtUris.value
+        if (current.firstOrNull() == uri) return
+        val updated = (listOf(uri) + current.filterNot { it == uri }).take(MAX_RECENT_COVERS)
+        _recentCoverArtUris.value = updated
+        sharedPreferences.edit()
+            .putString(recentCoverArtUrisKey, json.encodeToString(updated))
             .apply()
     }
 
@@ -603,5 +626,9 @@ class Settings(context: Context) {
             putBoolean(notificationsEnabledKey, value)
             apply()
         }
+    }
+
+    private companion object {
+        const val MAX_RECENT_COVERS = 20
     }
 }

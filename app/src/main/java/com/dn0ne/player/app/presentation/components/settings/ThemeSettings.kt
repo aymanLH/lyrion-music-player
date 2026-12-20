@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -202,6 +203,13 @@ fun ThemeSettings(
         val paletteOptions = remember {
             listOf(
                 PaletteOption(
+                    title = context.resources.getString(R.string.palette_album_cover_backdrop),
+                    onSelection = {
+                        settings.updatePaletteStyle(PaletteStyle.AlbumCoverBackdrop)
+                    },
+                    style = PaletteStyle.AlbumCoverBackdrop
+                ),
+                PaletteOption(
                     title = context.resources.getString(R.string.palette_album_cover),
                     onSelection = {
                         settings.updatePaletteStyle(PaletteStyle.AlbumCover)
@@ -325,24 +333,52 @@ fun ThemeSettings(
                             PaletteStyle.Fidelity -> com.materialkolor.PaletteStyle.Fidelity
                             PaletteStyle.Content -> com.materialkolor.PaletteStyle.Content
                             PaletteStyle.AlbumCover -> com.materialkolor.PaletteStyle.Fidelity
+                            PaletteStyle.AlbumCoverBackdrop -> com.materialkolor.PaletteStyle.Fidelity
                         },
                         animate = true
                     ) {
-                        listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.secondary,
-                            MaterialTheme.colorScheme.tertiary,
-                            MaterialTheme.colorScheme.tertiaryContainer,
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.primaryContainer,
-                        ).fastForEach {
+                        if (option.style == PaletteStyle.AlbumCoverBackdrop) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(24.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(color = it)
+                                    .height(154.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                MaterialTheme.colorScheme.primary,
+                                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f),
+                                                MaterialTheme.colorScheme.secondaryContainer,
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                            )
+                                        )
+                                    )
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color.Black.copy(alpha = 0.42f),
+                                            )
+                                        )
+                                    )
                             )
+                        } else {
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary,
+                                MaterialTheme.colorScheme.tertiary,
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                MaterialTheme.colorScheme.primaryContainer,
+                            ).fastForEach {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(24.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(color = it)
+                                )
+                            }
                         }
                     }
                 }
@@ -439,6 +475,7 @@ object Theme {
         Monochrome,
         Fidelity,
         Content,
-        AlbumCover
+        AlbumCover,
+        AlbumCoverBackdrop
     }
 }

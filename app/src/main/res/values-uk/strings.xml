@@ -255,7 +255,8 @@
     <string name="palette_monochrome">Монохромна</string>
     <string name="palette_fidelity">Вірність</string>
     <string name="palette_content">Вміст</string>
-    <string name="palette_album_cover">Обкладинка альбому</string>
+    <string name="palette_album_cover">Колір альбому</string>
+    <string name="palette_album_cover_backdrop">Обкладинка альбому</string>
 
     <string name="black_theme">Чорна тема</string>
     <string name="black_theme_explain">Зробити темну тему справді темною</string>
