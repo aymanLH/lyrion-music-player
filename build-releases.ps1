@@ -1,4 +1,7 @@
 # Builds Lyrion release APKs for armeabi-v7a (32-bit) and arm64-v8a (64-bit)
+param(
+    [switch]$Clean
+)
 $ErrorActionPreference = "Stop"
 
 $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
@@ -17,10 +20,16 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+if ($Clean) {
+    Write-Host "=== Cleaning ===" -ForegroundColor Cyan
+    & .\gradlew.bat clean
+    if ($LASTEXITCODE -ne 0) { throw "Clean failed" }
+}
+
 foreach ($abi in @("armeabi-v7a", "arm64-v8a")) {
     Write-Host "=== Building $abi ===" -ForegroundColor Cyan
 
-    & .\gradlew.bat clean assembleRelease "-PABI_FILTERS=$abi"
+    & .\gradlew.bat assembleRelease "-PABI_FILTERS=$abi"
     if ($LASTEXITCODE -ne 0) { throw "Build failed for $abi" }
 
     $built = "app\build\outputs\apk\release\lyrion-$version-release-laptop.apk"

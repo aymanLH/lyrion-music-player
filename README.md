@@ -33,7 +33,7 @@
 - Choose download format and quality; OPUS is the default
 
 ## Download
-Get the latest Lyrion builds from [this repository's GitHub Releases](https://github.com/aymanLH/lotus-music-player/releases/latest). Choose the APK that matches your device:
+Get the latest Lyrion builds from [this repository's GitHub Releases](https://github.com/aymanLH/lyrion-music-player/releases/latest). Choose the APK that matches your device:
 
 - **32-bit ARM:** `armeabi-v7a`
 - **64-bit ARM:** `arm64-v8a`
@@ -45,7 +45,7 @@ Version 1.3.0 is the current release.
 1. **Get the Source Code**  
    - Clone the repository or download the source code:
      ```bash
-     git clone https://github.com/aymanLH/lotus-music-player.git
+     git clone https://github.com/aymanLH/lyrion-music-player.git
      ```
 
 2. **Open project in Android Studio**  

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,11 +9,18 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
+
 val abiFilterList = (properties["ABI_FILTERS"] as? String)
     ?.split(';')
     ?.map { it.trim() }
     ?.filter { it.isNotEmpty() }
-    ?: listOf("armeabi-v7a")
+    ?: listOf("arm64-v8a")
 
 android {
     namespace = "com.dn0ne.player"
@@ -21,9 +30,9 @@ android {
         applicationId = "com.dn0ne.lotus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1_003_006
+        versionCode = 1_003_007
         // Local laptop build: bump the last digit for every build made here.
-        versionName = "1.3.0.6"
+        versionName = "1.3.0.7"
 
         ndk {
             abiFilters.clear()
@@ -37,6 +46,22 @@ android {
         jniLibs.useLegacyPackaging = true
     }
 
+    signingConfigs {
+        val storeFilePath = keystoreProperties.getProperty("storeFile")
+            ?: System.getenv("KEYSTORE_PATH")
+        if (!storeFilePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = rootProject.file(storeFilePath)
+                storePassword = keystoreProperties.getProperty("storePassword")
+                    ?: System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                    ?: System.getenv("KEY_ALIAS")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                    ?: System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -44,13 +69,14 @@ android {
         release {
             applicationIdSuffix = ".release"
             isMinifyEnabled = true
-            isShrinkResources = false
-            isCrunchPngs = false
+            isShrinkResources = true
+            isCrunchPngs = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -80,8 +106,8 @@ android {
     }
 }
 
-tasks.withType<com.android.build.gradle.internal.tasks.CompileArtProfileTask> {
-    enabled = false
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
