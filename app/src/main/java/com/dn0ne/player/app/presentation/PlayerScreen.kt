@@ -564,19 +564,19 @@ fun PlayerScreen(
                 NavHost(
                     navController = navController,
                     enterTransition = {
-                        fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                        fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                                 slideInVertically(initialOffsetY = { it / 10 })
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                        fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                                 slideOutVertically(targetOffsetY = { -it / 10 })
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                        fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                                 slideInVertically(initialOffsetY = { -it / 10 })
                     },
                     popExitTransition = {
-                        fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                        fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                                 slideOutVertically(targetOffsetY = { it / 10 })
                     },
                     startDestination = PlayerRoutes.Main

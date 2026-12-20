@@ -1180,9 +1180,9 @@ fun ExpandedPlayer(
 
         AnimatedVisibility(
             visible = showLyricsSheet,
-            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideInVertically(
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically(
                 initialOffsetY = { it / 10 }),
-            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideOutVertically(
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + slideOutVertically(
                 targetOffsetY = { it / 10 }),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
@@ -1206,9 +1206,9 @@ fun ExpandedPlayer(
 
         AnimatedVisibility(
             visible = showQueue,
-            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideInVertically(
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically(
                 initialOffsetY = { it / 10 }),
-            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideOutVertically(
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + slideOutVertically(
                 targetOffsetY = { it / 10 }),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {

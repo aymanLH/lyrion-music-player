@@ -1,7 +1,6 @@
 package com.dn0ne.player.app.presentation.components.playback
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,7 +120,7 @@ fun WavingSeekBar(
             modifier = Modifier
                 .fillMaxWidth()
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .onGloballyPositioned {
                         barWidth = it.size.width.toFloat()
@@ -157,29 +155,8 @@ fun WavingSeekBar(
                             handleOffset = handleOffset.coerceIn(0f, barWidth)
                             handleOffsetFraction = handleOffset / barWidth
                         }
-                    },
-                verticalAlignment = Alignment.CenterVertically
+                    }
             ) {
-                FilledSeekBarSegment(
-                    color = MaterialTheme.colorScheme.primary,
-                    enableWaving = enableWaving && isPlaying && !isHandleInDrag,
-                    waveBackwards = !isLtr,
-                    waveWidth = with(density) {
-                        waveWidth.toPx()
-                    },
-                    strokeWidth = with(density) {
-                        strokeWidth.toPx()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth(
-                            animateFloatAsState(
-                                targetValue = handleOffsetFraction,
-                                label = "filled-seek-bar-segment-animation"
-                            ).value
-                        )
-                        .height(progressBarHeight)
-                )
-
                 RestSeekBarSegment(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     strokeWidth = with(density) {
@@ -188,6 +165,26 @@ fun WavingSeekBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(progressBarHeight)
+                        .align(Alignment.CenterStart)
+                )
+                val fillFraction by animateFloatAsState(
+                    targetValue = handleOffsetFraction,
+                    label = "filled-seek-bar-segment-animation"
+                )
+                FilledSeekBarSegment(
+                    color = MaterialTheme.colorScheme.primary,
+                    enableWaving = enableWaving && isPlaying && !isHandleInDrag,
+                    waveBackwards = !isLtr,
+                    waveWidth = with(density) { waveWidth.toPx() },
+                    strokeWidth = with(density) { strokeWidth.toPx() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(progressBarHeight)
+                        .align(Alignment.CenterStart)
+                        .graphicsLayer {
+                            scaleX = fillFraction.coerceAtLeast(0.001f)
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        }
                 )
             }
 
@@ -212,14 +209,6 @@ fun WavingSeekBar(
                 modifier = Modifier
                     .size(handleSize + handlePadding * 2)
                     .padding(handlePadding)
-                    .offset(
-                        x = animateDpAsState(
-                            targetValue = with(density) {
-                                handleOffset.toDp() - (handleSize + handlePadding * 2) / 2
-                            },
-                            label = "seek-bar-handle-position-animation"
-                        ).value
-                    )
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragStart = {
@@ -240,6 +229,7 @@ fun WavingSeekBar(
                     }
                     .align(Alignment.CenterStart)
                     .graphicsLayer {
+                        translationX = handleOffset - size.width / 2f
                         rotationZ = if (isPlaying) handleRotation.value else lastAngle
                     }
                     .clip(RoundedCornerShape(handleSize / 3))
@@ -333,20 +323,21 @@ fun FilledSeekBarSegment(
         label = "wave-offset"
     )
 
+    val path = remember { Path() }
+
     Canvas(modifier = modifier
         .onGloballyPositioned {
             canvasHeight = it.size.height.toFloat()
         }
     ) {
 
-        val path = Path().apply {
-            moveTo(x = 0f, y = canvasHeight / 2 + waveHeight * cos(-offset / waveWidth) / 2)
-            for (i in 0..size.width.toInt()) {
-                lineTo(
-                    x = i.toFloat(),
-                    y = canvasHeight / 2 + waveHeight * cos((i.toFloat() - offset) / waveWidth) / 2
-                )
-            }
+        path.rewind()
+        path.moveTo(x = 0f, y = size.height / 2 + waveHeight * cos(-offset / waveWidth) / 2)
+        for (i in 0..size.width.toInt()) {
+            path.lineTo(
+                x = i.toFloat(),
+                y = size.height / 2 + waveHeight * cos((i.toFloat() - offset) / waveWidth) / 2
+            )
         }
 
         drawPath(
@@ -366,11 +357,11 @@ fun RestSeekBarSegment(
     strokeWidth: Float = 10f,
     modifier: Modifier = Modifier
 ) {
+    val path = remember { Path() }
     Canvas(modifier = modifier) {
-        val path = Path().apply {
-            moveTo(x = 0f, y = size.height / 2)
-            lineTo(x = size.width, y = size.height / 2)
-        }
+        path.rewind()
+        path.moveTo(x = 0f, y = size.height / 2)
+        path.lineTo(x = size.width, y = size.height / 2)
 
         drawPath(
             path = path,

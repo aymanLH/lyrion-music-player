@@ -4,8 +4,6 @@ import android.app.Application
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
-import coil3.request.transitionFactory
-import coil3.transition.CrossfadeTransition
 import com.dn0ne.player.app.data.download.YtDlpUpdater
 import com.dn0ne.player.app.data.repository.DownloadRepository
 import com.dn0ne.player.app.di.playerModule
@@ -24,7 +22,6 @@ class PlayerApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: android.content.Context): ImageLoader =
         ImageLoader.Builder(context.applicationContext)
-            .transitionFactory(CrossfadeTransition.Factory())
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context.applicationContext, 0.25)

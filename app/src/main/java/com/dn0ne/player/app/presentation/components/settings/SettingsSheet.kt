@@ -72,9 +72,9 @@ fun SettingsSheet(
 ) {
     AnimatedVisibility(
         visible = state.isShown,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideInVertically(
+        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically(
             initialOffsetY = { it / 10 }),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideOutVertically(
+        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + slideOutVertically(
             targetOffsetY = { it / 10 }),
     ) {
         BackHandler {
@@ -109,19 +109,19 @@ fun SettingsSheet(
                 navController = navController,
                 startDestination = SettingsRoutes.Main,
                 enterTransition = {
-                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                             slideInHorizontally(initialOffsetX = { it / 5 })
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                    fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                             slideOutHorizontally(targetOffsetX = { -it / 5 })
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                             slideInHorizontally(initialOffsetX = { -it / 5 })
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                    fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                             slideOutHorizontally(targetOffsetX = { it / 5 })
                 }
             ) {
