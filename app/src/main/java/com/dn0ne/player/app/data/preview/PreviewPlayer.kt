@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +57,7 @@ class PreviewPlayer(
 
     private var currentItem: YoutubeSearchItem? = null
     private var resolveJob: Job? = null
+    private var positionJob: Job? = null
     private var retriedAfter403 = false
 
     private val exoPlayer = ExoPlayer.Builder(context.applicationContext)
@@ -72,7 +75,17 @@ class PreviewPlayer(
             addListener(
                 object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        _state.update { it.copy(isPlaying = isPlaying) }
+                        _state.update {
+                            it.copy(
+                                isPlaying = isPlaying,
+                                position = currentPosition.coerceAtLeast(0L)
+                            )
+                        }
+                        if (isPlaying) {
+                            startPositionUpdates()
+                        } else {
+                            stopPositionUpdates()
+                        }
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -115,11 +128,38 @@ class PreviewPlayer(
     fun stop() {
         resolveJob?.cancel()
         resolveJob = null
+        stopPositionUpdates()
         currentItem = null
         retriedAfter403 = false
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         _state.value = PreviewState()
+    }
+
+    fun release() {
+        stop()
+        exoPlayer.release()
+        scope.cancel()
+    }
+
+    private fun startPositionUpdates() {
+        if (positionJob?.isActive == true) return
+        positionJob = scope.launch {
+            while (exoPlayer.isPlaying) {
+                _state.update {
+                    it.copy(
+                        position = exoPlayer.currentPosition.coerceAtLeast(0L),
+                        duration = exoPlayer.duration.coerceAtLeast(0L),
+                    )
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    private fun stopPositionUpdates() {
+        positionJob?.cancel()
+        positionJob = null
     }
 
     private fun startPreview(item: YoutubeSearchItem) {

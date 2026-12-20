@@ -20,7 +20,8 @@ class TrackRepositoryImpl(
     private val settings: Settings,
 ) : TrackRepository {
     override fun getTracks(): List<Track> {
-        val trackIdToGenre = getTrackIdToGenreMap()
+        val useDirectGenreColumn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val trackIdToGenre = if (useDirectGenreColumn) emptyMap() else getTrackIdToGenreMap()
 
         val collection =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -31,21 +32,24 @@ class TrackRepositoryImpl(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
 
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.SIZE,
-            MediaStore.Audio.Media.DATE_MODIFIED,
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.DATA)
+            add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.ALBUM_ID)
+            add(MediaStore.Audio.Media.SIZE)
+            add(MediaStore.Audio.Media.DATE_MODIFIED)
 
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM_ARTIST,
-            MediaStore.Audio.Media.YEAR,
-            MediaStore.Audio.Media.TRACK,
-        )
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.ALBUM)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM_ARTIST)
+            add(MediaStore.Audio.Media.YEAR)
+            add(MediaStore.Audio.Media.TRACK)
+            if (useDirectGenreColumn) {
+                add(MediaStore.Audio.Media.GENRE)
+            }
+        }.toTypedArray()
 
         val isScanModeInclusive = settings.isScanModeInclusive.value
         val scanMusicFolder = settings.scanMusicFolder.value
@@ -54,20 +58,21 @@ class TrackRepositoryImpl(
         val ignoreShortTracks = settings.ignoreShortTracks
 
         val selection = buildString {
+            // Filter out ringtones, notifications, and voice notes while keeping Lyrion downloads visible.
+            append("(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DATA} LIKE ?) AND ")
             if (ignoreShortTracks) {
                 append("${MediaStore.Audio.Media.DURATION} >= ? AND ")
             }
 
             append("(")
-            var scanFilter = ""
-            scanFilter = if (isScanModeInclusive) {
+            val scanFilter = if (isScanModeInclusive) {
                 (listOf(scanMusicFolder).filter { it } + extraScanFolders)
                     .joinToString(" OR ") {
-                        "${MediaStore.Audio.Media.DATA} LIKE ?"
+                        "${MediaStore.Audio.Media.DATA} LIKE ? ESCAPE '\\'"
                     }
             } else {
                 excludedScanFolders.joinToString(" AND ") {
-                    "${MediaStore.Audio.Media.DATA} NOT LIKE ?"
+                    "${MediaStore.Audio.Media.DATA} NOT LIKE ? ESCAPE '\\'"
                 }
             }
             append(scanFilter.ifBlank { if (isScanModeInclusive) 0 else 1 })
@@ -75,6 +80,7 @@ class TrackRepositoryImpl(
         }
 
         val selectionArgs = mutableListOf<String>().apply {
+            add("%/Music/Lyrion/%")
             if (ignoreShortTracks) {
                 add(TimeUnit.MILLISECONDS.convert(30, TimeUnit.SECONDS).toString())
             }
@@ -82,12 +88,12 @@ class TrackRepositoryImpl(
             if (isScanModeInclusive) {
                 if (scanMusicFolder) {
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)?.path?.let {
-                        add("$it/%")
+                        add("${escapeLikePattern(it)}/%")
                     }
                 }
-                addAll(extraScanFolders.map { "$it/%" })
+                addAll(extraScanFolders.map { "${escapeLikePattern(it)}/%" })
             } else {
-                addAll(excludedScanFolders.map { "$it/%" })
+                addAll(excludedScanFolders.map { "${escapeLikePattern(it)}/%" })
             }
         }.toTypedArray()
 
@@ -115,6 +121,9 @@ class TrackRepositoryImpl(
             val albumArtistColumn = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST)
             val yearColumn = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
             val trackNumberColumn = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val genreColumn = if (useDirectGenreColumn) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+            } else -1
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLongOrNull(idColumn) ?: continue
@@ -130,19 +139,14 @@ class TrackRepositoryImpl(
                 val albumArtist = cursor.getStringOrNull(albumArtistColumn)
                 val year = cursor.getStringOrNull(yearColumn)
                 val trackNumber = cursor.getStringOrNull(trackNumberColumn)
-                val genre = trackIdToGenre.getOrDefault(id, null)
+                val genre = if (useDirectGenreColumn && genreColumn >= 0) {
+                    cursor.getStringOrNull(genreColumn)
+                } else {
+                    trackIdToGenre.getOrDefault(id, null)
+                }
                 val bitrate = calcBitrate(size = size, duration = duration)?.toString()
 
-                val uri: Uri = ContentUris.withAppendedId(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        MediaStore.Audio.Media.getContentUri(
-                            MediaStore.VOLUME_EXTERNAL
-                        )
-                    } else {
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                    },
-                    id
-                )
+                val uri: Uri = ContentUris.withAppendedId(collection, id)
 
                 val albumArtUri = ContentUris.withAppendedId(
                     Uri.parse("content://media/external/audio/albumart"),
@@ -264,7 +268,7 @@ class TrackRepositoryImpl(
         val trackIdToGenreMap = mutableMapOf<Long, String>()
         genres.fastForEach { genre ->
             val collection = MediaStore.Audio.Genres.Members.getContentUri(
-                "external",
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.VOLUME_EXTERNAL else "external",
                 genre.id
             )
 
@@ -295,6 +299,11 @@ class TrackRepositoryImpl(
 
         return trackIdToGenreMap
     }
+
+    private fun escapeLikePattern(path: String): String =
+        path.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
 
     fun calcBitrate(size: Long, duration: Int): Int? {
         if (duration <= 0) return null

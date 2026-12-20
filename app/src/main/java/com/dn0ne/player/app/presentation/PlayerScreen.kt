@@ -2308,35 +2308,41 @@ private fun averageColorOf(bitmap: ImageBitmap): Color? {
     // Coil can hand us a hardware bitmap, which does not support getPixel().
     // Copy it to a software bitmap before sampling pixels.
     val image = source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-    val width = image.width
-    val height = image.height
-    if (width <= 0 || height <= 0) return null
+    try {
+        val width = image.width
+        val height = image.height
+        if (width <= 0 || height <= 0) return null
 
-    val step = (minOf(width, height) / 32).coerceAtLeast(1)
-    var red = 0L
-    var green = 0L
-    var blue = 0L
-    var alphaSum = 0L
-    var y = 0
-    while (y < height) {
-        var x = 0
-        while (x < width) {
-            val pixel = image.getPixel(x, y)
-            val alpha = (pixel ushr 24) and 0xFF
-            if (alpha > 0) {
-                red += ((pixel shr 16) and 0xFF).toLong() * alpha
-                green += ((pixel shr 8) and 0xFF).toLong() * alpha
-                blue += (pixel and 0xFF).toLong() * alpha
-                alphaSum += alpha
+        val step = (minOf(width, height) / 32).coerceAtLeast(1)
+        var red = 0L
+        var green = 0L
+        var blue = 0L
+        var alphaSum = 0L
+        var y = 0
+        while (y < height) {
+            var x = 0
+            while (x < width) {
+                val pixel = image.getPixel(x, y)
+                val alpha = (pixel ushr 24) and 0xFF
+                if (alpha > 0) {
+                    red += ((pixel shr 16) and 0xFF).toLong() * alpha
+                    green += ((pixel shr 8) and 0xFF).toLong() * alpha
+                    blue += (pixel and 0xFF).toLong() * alpha
+                    alphaSum += alpha
+                }
+                x += step
             }
-            x += step
+            y += step
         }
-        y += step
+        if (alphaSum == 0L) return null
+        return Color(
+            red = (red / alphaSum).toInt(),
+            green = (green / alphaSum).toInt(),
+            blue = (blue / alphaSum).toInt()
+        )
+    } finally {
+        if (image !== source) {
+            image.recycle()
+        }
     }
-    if (alphaSum == 0L) return null
-    return Color(
-        red = (red / alphaSum).toInt(),
-        green = (green / alphaSum).toInt(),
-        blue = (blue / alphaSum).toInt()
-    )
 }

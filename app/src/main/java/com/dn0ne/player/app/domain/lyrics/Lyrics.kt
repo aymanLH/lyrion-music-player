@@ -11,32 +11,37 @@ data class Lyrics(
 )
 
 fun String.toSyncedLyrics(): List<Pair<Int, String>> {
-    val regex = """\[(\d+):(\d+)\.(\d+)].*""".toRegex()
-    return split('\n')
-        .filter {
-            it.matches(regex)
+    val lineRegex = Regex("""^\[(\d+:\d+(?:\.\d+)?)]\s*(.*)$""")
+    return lineSequence()
+        .map { it.trimEnd('\r') }
+        .mapNotNull { line ->
+            val match = lineRegex.matchEntire(line) ?: return@mapNotNull null
+            val timestamp = runCatching { match.groupValues[1].toLyricsTimestamp() }.getOrNull()
+                ?: return@mapNotNull null
+            timestamp to match.groupValues[2].trim()
         }
+        .toList()
         .ifEmpty { throw IllegalArgumentException("Synced lines not found.") }
-        .map {
-            val timestampString = it.substring(1..8)
-            val timestamp = timestampString.toLyricsTimestamp()
-
-            timestamp to it.drop(10).trim()
-        }
 }
 
 fun String.toLyricsTimestamp(): Int {
-    val regex = Regex("""(\d+):(\d+)\.(\d+)""")
+    val regex = Regex("""(\d+):(\d+)(?:\.(\d+))?""")
     regex.matchEntire(this)?.let { matchResult ->
         val minutes = matchResult.groupValues.getOrNull(1)?.toIntOrNull()
         val seconds = matchResult.groupValues.getOrNull(2)?.toIntOrNull()
-        val centiseconds = matchResult.groupValues.getOrNull(3)?.toIntOrNull()
+        val fractionStr = matchResult.groupValues.getOrNull(3).orEmpty()
+        val millis = when (fractionStr.length) {
+            0 -> 0
+            1 -> fractionStr.toIntOrNull()?.times(100)
+            2 -> fractionStr.toIntOrNull()?.times(10)
+            else -> fractionStr.take(3).toIntOrNull()
+        }
 
-        if (minutes == null || seconds == null || centiseconds == null) {
+        if (minutes == null || seconds == null || millis == null) {
             throw IllegalArgumentException("Failed to parse timestamp: $this")
         }
 
-        return minutes * 60 * 1000 + seconds * 1000 + centiseconds * 10
+        return minutes * 60 * 1000 + seconds * 1000 + millis
     }
         ?: throw IllegalArgumentException("Failed to parse timestamp, does not match regex ${regex.pattern}")
 }

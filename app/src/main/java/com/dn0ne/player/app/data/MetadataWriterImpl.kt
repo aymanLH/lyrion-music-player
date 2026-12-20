@@ -1,10 +1,7 @@
 package com.dn0ne.player.app.data
 
 import android.app.RecoverableSecurityException
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Context.CLIPBOARD_SERVICE
 import android.content.IntentSender
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -99,7 +96,7 @@ class MetadataWriterImpl(
                     }
 
                     coverArtBytes?.let { artBytes ->
-                        val cover = AndroidArtwork.createArtworkFromFile(temp)
+                        val cover = AndroidArtwork()
                         cover.binaryData = artBytes
                         cover.mimeType =
                             ImageFormats.getMimeTypeForBinarySignature(artBytes)
@@ -118,7 +115,14 @@ class MetadataWriterImpl(
             }
 
             try {
-                context.contentResolver.openOutputStream(track.uri)?.use { output ->
+                // Truncate existing content so smaller rewritten files never keep trailing garbage bytes.
+                val outputStream = runCatching {
+                    context.contentResolver.openOutputStream(track.uri, "rwt")
+                }.getOrNull() ?: context.contentResolver.openOutputStream(track.uri, "wt")
+                    ?: context.contentResolver.openOutputStream(track.uri)
+                    ?: return Result.Error(DataError.Local.NoWritePermission)
+
+                outputStream.use { output ->
                     FileInputStream(temp).use { input ->
                         input.copyTo(output)
                     }
@@ -139,59 +143,16 @@ class MetadataWriterImpl(
 
             return Result.Error(DataError.Local.NoWritePermission)
         } catch (e: CannotWriteException) {
-            Log.d(logTag, e.message, e)
-            val clipboardManager =
-                context.getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip =
-                ClipData.newPlainText(
-                    null,
-                    e.message + "\n" + e.stackTrace.joinToString("\n")
-                )
-            clipboardManager?.setPrimaryClip(clip)
+            Log.w(logTag, "Cannot write metadata for ${track.uri}", e)
             return Result.Error(DataError.Local.NoWritePermission)
         } catch (e: CannotReadException) {
-            Log.d(logTag, e.message, e)
-            val clipboardManager =
-                context.getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip =
-                ClipData.newPlainText(
-                    null,
-                    e.message + "\n" + e.stackTrace.joinToString("\n")
-                )
-            clipboardManager?.setPrimaryClip(clip)
+            Log.w(logTag, "Cannot read metadata for ${track.uri}", e)
             return Result.Error(DataError.Local.FailedToRead)
         } catch (e: NoWritePermissionsException) {
-            Log.d(logTag, e.message, e)
-            val clipboardManager =
-                context.getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip =
-                ClipData.newPlainText(
-                    null,
-                    e.message + "\n" + e.stackTrace.joinToString("\n")
-                )
-            clipboardManager?.setPrimaryClip(clip)
+            Log.w(logTag, "No write permission for ${track.uri}", e)
             return Result.Error(DataError.Local.NoWritePermission)
         } catch (e: Exception) {
-            Log.d(logTag, e.message, e)
-            val clipboardManager =
-                context.getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip =
-                ClipData.newPlainText(
-                    null,
-                    e.message + "\n" + e.stackTrace.joinToString("\n")
-                )
-            clipboardManager?.setPrimaryClip(clip)
-            return Result.Error(DataError.Local.Unknown)
-        } catch (e: java.lang.Exception) {
-            Log.d(logTag, e.message, e)
-            val clipboardManager =
-                context.getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip =
-                ClipData.newPlainText(
-                    null,
-                    e.message + "\n" + e.stackTrace.joinToString("\n")
-                )
-            clipboardManager?.setPrimaryClip(clip)
+            Log.e(logTag, "Unexpected metadata write failure for ${track.uri}", e)
             return Result.Error(DataError.Local.Unknown)
         } finally {
             // The temp copy is a full duplicate of the audio file. Remove it on

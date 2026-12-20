@@ -23,7 +23,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
@@ -33,11 +35,6 @@ import androidx.media3.session.SessionToken
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.memory.MemoryCache
-import coil3.request.transitionFactory
-import coil3.transition.CrossfadeTransition
 import com.dn0ne.player.app.data.MetadataWriter
 import com.dn0ne.player.app.data.TempAudioCache
 import com.dn0ne.player.app.data.repository.DownloadRepository
@@ -59,11 +56,13 @@ import com.dn0ne.player.setup.presentation.SetupScreen
 import com.dn0ne.player.setup.presentation.SetupViewModel
 import com.dn0ne.player.ui.theme.MusicPlayerTheme
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.getViewModel
 
@@ -72,21 +71,15 @@ class MainActivity : ComponentActivity() {
     // Invoked after a metadata write completes (also after the one-time
     // MediaStore write permission is granted) so a playing track can resume.
     private var resumeAfterMetadataWrite: (() -> Unit)? = null
+    private var pendingViewUri by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installSplashScreen()
         enableEdgeToEdge()
 
-        SingletonImageLoader.setSafe {
-            ImageLoader.Builder(applicationContext)
-                .transitionFactory(CrossfadeTransition.Factory())
-                .memoryCache {
-                    MemoryCache.Builder()
-                        .maxSizePercent(applicationContext, 0.25)
-                        .build()
-                }
-                .build()
+        if (intent?.action == Intent.ACTION_VIEW) {
+            pendingViewUri = intent.data
         }
 
         val setupViewModel = getViewModel<SetupViewModel>()
@@ -120,26 +113,28 @@ class MainActivity : ComponentActivity() {
         }
         var notificationPermissionRequested = false
 
-        var isWritePermissionGranted = checkWritePermission()
         var trackToMetadataPair: Pair<Track, Metadata>? = null
 
         // Writes the metadata of the track that was waiting for write access
-        // and resumes playback if it was the current track.
+        // off the main thread and resumes playback if it was the current track.
         fun writePendingMetadata(track: Track, metadata: Metadata) {
-            val metadataWriter: MetadataWriter = get()
+            lifecycleScope.launch {
+                val metadataWriter: MetadataWriter = get()
+                val result = withContext(Dispatchers.IO) {
+                    metadataWriter.writeMetadata(
+                        track = track,
+                        metadata = metadata,
+                        onSecurityError = {}
+                    )
+                }
 
-            val result = metadataWriter.writeMetadata(
-                track = track,
-                metadata = metadata,
-                onSecurityError = {}
-            )
+                if (result is Result.Success) {
+                    resumeAfterMetadataWrite?.invoke()
+                }
+                resumeAfterMetadataWrite = null
 
-            if (result is Result.Success) {
-                resumeAfterMetadataWrite?.invoke()
+                checkMetadataWriteResult(result)
             }
-            resumeAfterMetadataWrite = null
-
-            checkMetadataWriteResult(result)
         }
 
         fun cancelPendingMetadataWrite() {
@@ -156,8 +151,6 @@ class MainActivity : ComponentActivity() {
 
         val requestWritePermissionLauncher =
             registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-                isWritePermissionGranted = isGranted
-
                 val pending = trackToMetadataPair
                 trackToMetadataPair = null
 
@@ -186,20 +179,23 @@ class MainActivity : ComponentActivity() {
                 writePendingMetadata(pending.first, pending.second)
             }
 
-        val pickedCoverArtChannel = Channel<ByteArray>()
+        val pickedCoverArtChannel = Channel<ByteArray>(Channel.BUFFERED)
         val pickCoverArt =
             registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                 uri?.let {
                     lifecycleScope.launch {
-                        contentResolver.openInputStream(it)?.use { input ->
-                            pickedCoverArtChannel.send(input.readBytes())
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                contentResolver.openInputStream(it)?.use { input -> input.readBytes() }
+                            }.getOrNull()
                         }
+                        if (bytes != null) pickedCoverArtChannel.send(bytes)
                     }
                 }
             }
 
         var shouldScanPickedFolder = false
-        val pickedFolderChannel = Channel<String>()
+        val pickedFolderChannel = Channel<String>(Channel.BUFFERED)
         val pickFolder =
             registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
                 uri?.let {
@@ -211,39 +207,38 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-        val pickedLyricsFileContentChannel = Channel<String>()
+        val pickedLyricsFileContentChannel = Channel<String>(Channel.BUFFERED)
         val pickLyricsFile =
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri?.let {
-                    var lyrics: String? = null
-                    contentResolver.openInputStream(it)?.use { input ->
-                        lyrics = input.readBytes().toString(Charsets.UTF_8)
-                    }
-
-                    lyrics?.let {
-                        lifecycleScope.launch {
-                            pickedLyricsFileContentChannel.send(
-                                it
-                            )
+                    lifecycleScope.launch {
+                        val lyrics = withContext(Dispatchers.IO) {
+                            runCatching {
+                                contentResolver.openInputStream(it)?.use { input ->
+                                    input.readBytes().toString(Charsets.UTF_8)
+                                }
+                            }.getOrNull()
                         }
+                        if (lyrics != null) pickedLyricsFileContentChannel.send(lyrics)
                     }
                 }
             }
 
-        val pickedPlaylistChannel = Channel<Pair<String, String>>()
+        val pickedPlaylistChannel = Channel<Pair<String, String>>(Channel.BUFFERED)
         val playlistPicker =
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri?.let {
-                    val name = Uri.decode(it.toString()).substringAfterLast('/').substringBeforeLast('.')
-                    var content: String? = null
-                    contentResolver.openInputStream(it)?.use { input ->
-                        content = input.readBytes().toString(Charsets.UTF_8)
-                    }
-
-                    content?.let {
-                        lifecycleScope.launch {
-                            pickedPlaylistChannel.send(name to content)
+                    lifecycleScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val name = Uri.decode(it.toString()).substringAfterLast('/').substringBeforeLast('.')
+                                val content = contentResolver.openInputStream(it)?.use { input ->
+                                    input.readBytes().toString(Charsets.UTF_8)
+                                } ?: return@runCatching null
+                                name to content
+                            }.getOrNull()
                         }
+                        if (result != null) pickedPlaylistChannel.send(result)
                     }
                 }
             }
@@ -405,42 +400,42 @@ class MainActivity : ComponentActivity() {
                                 trackToMetadataPair = track to metadata
 
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                    var permissionRequested = false
+                                    lifecycleScope.launch {
+                                        var permissionRequested = false
 
-                                    val result = writeMetadataAndResume(
-                                        viewModel = viewModel,
-                                        track = track,
-                                        metadata = metadata,
-                                        onSecurityError = { intentSender ->
-                                            permissionRequested = true
-                                            requestOneTimeWritePermissionLauncher.launch(
-                                                IntentSenderRequest.Builder(intentSender).build()
-                                            )
+                                        val result = writeMetadataAndResume(
+                                            viewModel = viewModel,
+                                            track = track,
+                                            metadata = metadata,
+                                            onSecurityError = { intentSender ->
+                                                permissionRequested = true
+                                                requestOneTimeWritePermissionLauncher.launch(
+                                                    IntentSenderRequest.Builder(intentSender).build()
+                                                )
+                                            }
+                                        )
+
+                                        if (!permissionRequested) {
+                                            trackToMetadataPair = null
+                                            checkMetadataWriteResult(result)
                                         }
-                                    )
-
-                                    // The write failed because MediaStore needs the
-                                    // user's consent; the retry happens in the
-                                    // activity result callback instead of showing
-                                    // a "no write permission" error right away.
-                                    if (!permissionRequested) {
-                                        trackToMetadataPair = null
-                                        checkMetadataWriteResult(result)
                                     }
-                                } else if (!isWritePermissionGranted) {
+                                } else if (!checkWritePermission()) {
                                     requestWritePermissionLauncher.launch(
                                         Manifest.permission.WRITE_EXTERNAL_STORAGE
                                     )
                                 } else {
-                                    val result = writeMetadataAndResume(
-                                        viewModel = viewModel,
-                                        track = track,
-                                        metadata = metadata,
-                                        onSecurityError = {}
-                                    )
+                                    lifecycleScope.launch {
+                                        val result = writeMetadataAndResume(
+                                            viewModel = viewModel,
+                                            track = track,
+                                            metadata = metadata,
+                                            onSecurityError = {}
+                                        )
 
-                                    trackToMetadataPair = null
-                                    checkMetadataWriteResult(result)
+                                        trackToMetadataPair = null
+                                        checkMetadataWriteResult(result)
+                                    }
                                 }
                             }
 
@@ -473,23 +468,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (intent.action == Intent.ACTION_VIEW) {
-                                val trackUri = intent.data
-                                trackUri?.let { uri ->
-                                    MediaScannerConnection.scanFile(
-                                        this@MainActivity,
-                                        arrayOf(uri.path),
-                                        null,
-                                        object : MediaScannerConnection.OnScanCompletedListener {
-                                            override fun onScanCompleted(
-                                                p0: String?,
-                                                p1: Uri?
-                                            ) {
-                                                viewModel.playTrackFromUri(uri)
-                                            }
-                                        }
-                                    )
-                                }
+                            LaunchedEffect(pendingViewUri) {
+                                val trackUri = pendingViewUri ?: return@LaunchedEffect
+                                pendingViewUri = null
+                                handleViewAudioUri(trackUri, viewModel)
                             }
                         }
                     }
@@ -500,24 +482,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
 
         if (intent.action == Intent.ACTION_VIEW) {
-            val trackUri = intent.data
-            trackUri?.let { uri ->
-                MediaScannerConnection.scanFile(
-                    this@MainActivity,
-                    arrayOf(uri.path),
-                    arrayOf("audio/*"),
-                    object : MediaScannerConnection.OnScanCompletedListener {
-                        override fun onScanCompleted(
-                            p0: String?,
-                            p1: Uri?
-                        ) {
-                            getViewModel<PlayerViewModel>().playTrackFromUri(uri)
-                        }
-                    }
-                )
+            pendingViewUri = intent.data
+        }
+    }
+
+    private fun handleViewAudioUri(uri: Uri, viewModel: PlayerViewModel) {
+        if (uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
+            MediaScannerConnection.scanFile(
+                this,
+                arrayOf(uri.path),
+                arrayOf("audio/*")
+            ) { _, _ ->
+                runOnUiThread {
+                    viewModel.playTrackFromUri(uri)
+                }
             }
+        } else {
+            viewModel.playTrackFromUri(uri)
         }
     }
 
@@ -554,11 +538,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Writes metadata and, when the edited track is the one currently playing,
-     * restarts it at the same position after the file has been rewritten.
-     * Writing replaces the file contents, which makes ExoPlayer stop or error.
+     * Writes metadata off the main thread and, when the edited track is the one
+     * currently playing, restarts it at the same position after the file has been
+     * rewritten. Writing replaces the file contents, which makes ExoPlayer stop or error.
      */
-    private fun writeMetadataAndResume(
+    private suspend fun writeMetadataAndResume(
         viewModel: PlayerViewModel,
         track: Track,
         metadata: Metadata,
@@ -577,11 +561,18 @@ class MainActivity : ComponentActivity() {
         } else null
 
         val metadataWriter: MetadataWriter = get()
-        val result = metadataWriter.writeMetadata(
-            track = track,
-            metadata = metadata,
-            onSecurityError = onSecurityError
-        )
+        var pendingIntentSender: IntentSender? = null
+        val result = withContext(Dispatchers.IO) {
+            metadataWriter.writeMetadata(
+                track = track,
+                metadata = metadata,
+                onSecurityError = { intentSender ->
+                    pendingIntentSender = intentSender
+                }
+            )
+        }
+
+        pendingIntentSender?.let(onSecurityError)
 
         if (result is Result.Success) {
             resumeAfterMetadataWrite?.invoke()

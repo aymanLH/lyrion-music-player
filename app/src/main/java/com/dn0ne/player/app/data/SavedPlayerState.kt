@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 
 class SavedPlayerState(context: Context) {
     private val sharedPreferences = context.getSharedPreferences("saved-player-state", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
 
     private val playlistKey = "playlist"
     private val repeatModeKey = "repeat-mode"
@@ -18,10 +19,11 @@ class SavedPlayerState(context: Context) {
     private val trackKey = "track"
 
     var playlist: Playlist?
-        get() = sharedPreferences.getString(playlistKey, null)?.let { Json.decodeFromString(it) }
+        get() = sharedPreferences.getString(playlistKey, null)
+            ?.let { raw -> runCatching { json.decodeFromString<Playlist>(raw) }.getOrNull() }
         set(value) {
             with(sharedPreferences.edit()) {
-                putString(playlistKey, Json.encodeToString(value))
+                if (value == null) remove(playlistKey) else putString(playlistKey, json.encodeToString(value))
                 apply()
             }
         }
@@ -65,10 +67,11 @@ class SavedPlayerState(context: Context) {
         }
 
     var track: Track?
-        get() = sharedPreferences.getString(trackKey, null)?.let { Json.decodeFromString(it) }
+        get() = sharedPreferences.getString(trackKey, null)
+            ?.let { raw -> runCatching { json.decodeFromString<Track>(raw) }.getOrNull() }
         set(value) {
             with(sharedPreferences.edit()) {
-                putString(trackKey, Json.encodeToString(value))
+                if (value == null) remove(trackKey) else putString(trackKey, json.encodeToString(value))
                 apply()
             }
         }
@@ -78,13 +81,14 @@ class SavedPlayerState(context: Context) {
      * shuffle off restores it even after the app was restarted.
      */
     var originalQueue: List<Track>?
-        get() = sharedPreferences.getString(originalQueueKey, null)?.let { Json.decodeFromString(it) }
+        get() = sharedPreferences.getString(originalQueueKey, null)
+            ?.let { raw -> runCatching { json.decodeFromString<List<Track>>(raw) }.getOrNull() }
         set(value) {
             with(sharedPreferences.edit()) {
                 if (value == null) {
                     remove(originalQueueKey)
                 } else {
-                    putString(originalQueueKey, Json.encodeToString(value))
+                    putString(originalQueueKey, json.encodeToString(value))
                 }
                 apply()
             }

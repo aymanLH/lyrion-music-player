@@ -158,6 +158,18 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "dataSync foreground service timed out startId=$startId fgsType=$fgsType; stopping gracefully")
+        idleStopJob?.cancel()
+        if (foregroundStarted) {
+            runCatching {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
+            foregroundStarted = false
+        }
+        stopSelfResult(startId)
+    }
+
     override fun onDestroy() {
         logLifecycle("onDestroy enter lastStartId=$lastStartId foregroundStarted=$foregroundStarted")
         idleStopJob?.cancel()
@@ -245,7 +257,9 @@ class DownloadService : Service() {
     }
 
     private fun logLifecycle(event: String) {
-        Log.i(TAG, "wallMs=${System.currentTimeMillis()} elapsedMs=${SystemClock.elapsedRealtime()} $event")
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "wallMs=${System.currentTimeMillis()} elapsedMs=${SystemClock.elapsedRealtime()} $event")
+        }
     }
 
     private data class ServiceState(

@@ -1,6 +1,11 @@
 package com.dn0ne.player
 
 import android.app.Application
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
+import coil3.request.transitionFactory
+import coil3.transition.CrossfadeTransition
 import com.dn0ne.player.app.data.download.YtDlpUpdater
 import com.dn0ne.player.app.data.repository.DownloadRepository
 import com.dn0ne.player.app.di.playerModule
@@ -14,8 +19,18 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
-class PlayerApp : Application() {
+class PlayerApp : Application(), SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun newImageLoader(context: android.content.Context): ImageLoader =
+        ImageLoader.Builder(context.applicationContext)
+            .transitionFactory(CrossfadeTransition.Factory())
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context.applicationContext, 0.25)
+                    .build()
+            }
+            .build()
 
     override fun onCreate() {
         super.onCreate()

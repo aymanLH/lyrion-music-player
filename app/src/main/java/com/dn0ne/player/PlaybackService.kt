@@ -46,12 +46,14 @@ private class EqualizerSettings(context: Context) {
             }
         }
 
+    private val json = Json { ignoreUnknownKeys = true }
+
     var bandFrequencies: List<String>?
         get() = sharedPreferences.getString(bandFrequenciesKey, null)
-            ?.let { Json.decodeFromString(it) }
+            ?.let { raw -> runCatching { json.decodeFromString<List<String>>(raw) }.getOrNull() }
         set(value) {
             with(sharedPreferences.edit()) {
-                putString(bandFrequenciesKey, value?.let { Json.encodeToString(it) })
+                putString(bandFrequenciesKey, value?.let { json.encodeToString(it) })
                 apply()
             }
         }
@@ -76,10 +78,10 @@ private class EqualizerSettings(context: Context) {
 
     var bandLevels: List<Short>?
         get() = sharedPreferences.getString(bandLevelsKey, null)
-            ?.let { Json.decodeFromString(it) }
+            ?.let { raw -> runCatching { json.decodeFromString<List<Short>>(raw) }.getOrNull() }
         set(value) {
             with(sharedPreferences.edit()) {
-                putString(bandLevelsKey, value?.let { Json.encodeToString(it) })
+                putString(bandLevelsKey, value?.let { json.encodeToString(it) })
                 apply()
             }
         }
@@ -147,7 +149,7 @@ class EqualizerController(context: Context) {
 
         var candidate: Equalizer? = null
         try {
-            val newEqualizer = Equalizer(Int.MAX_VALUE, audioSessionId)
+            val newEqualizer = Equalizer(0, audioSessionId)
             candidate = newEqualizer
             newEqualizer.enabled = true
 
@@ -201,6 +203,15 @@ class EqualizerController(context: Context) {
     private fun firstLaunchInit() {
         if (_settings.bandFrequencies == null || _settings.bandLevels == null) {
             try {
+                val minBufferSize = AudioTrack.getMinBufferSize(
+                    44100,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minBufferSize <= 0) {
+                    Log.w("EQUALIZER", "Skipping equalizer probe: invalid buffer size $minBufferSize")
+                    return
+                }
                 val audioTrack = AudioTrack.Builder()
                     .setAudioFormat(
                         AudioFormat.Builder()
@@ -209,32 +220,34 @@ class EqualizerController(context: Context) {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
-                    .setBufferSizeInBytes(AudioTrack.getMinBufferSize(44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT))
+                    .setBufferSizeInBytes(minBufferSize)
                     .build()
 
-                Equalizer(0, audioTrack.audioSessionId).run {
-                    enabled = false
+                try {
+                    Equalizer(0, audioTrack.audioSessionId).run {
+                        enabled = false
 
-                    val defaultLevels = List<Short>(numberOfBands.toInt()) { 0 }
-                    _settings.bandLevels = defaultLevels
+                        val defaultLevels = List<Short>(numberOfBands.toInt()) { 0 }
+                        _settings.bandLevels = defaultLevels
 
-                    val bandFreqs = List(numberOfBands.toInt()) {
-                        getBandFreqRange(it.toShort()).joinToString("-") {
-                            (it / 1000).toString()
-                        } + "Hz"
+                        val bandFreqs = List(numberOfBands.toInt()) {
+                            getBandFreqRange(it.toShort()).joinToString("-") { freq ->
+                                (freq / 1000).toString()
+                            } + "Hz"
+                        }
+                        _settings.bandFrequencies = bandFreqs
+
+                        val lowerLevelLimit = bandLevelRange[0]
+                        _settings.lowerLevelLimit = lowerLevelLimit.toInt()
+
+                        val upperLevelLimit = bandLevelRange[1]
+                        _settings.upperLevelLimit = upperLevelLimit.toInt()
+
+                        release()
                     }
-                    _settings.bandFrequencies = bandFreqs
-
-                    val lowerLevelLimit = bandLevelRange[0]
-                    _settings.lowerLevelLimit = lowerLevelLimit.toInt()
-
-                    val upperLevelLimit = bandLevelRange[1]
-                    _settings.upperLevelLimit = upperLevelLimit.toInt()
-
-                    release()
+                } finally {
+                    audioTrack.release()
                 }
-
-                audioTrack.release()
             } catch (e: Exception) {
                 Log.e("FIRST LAUNCH EQUALIZER INITIALIZATION", e.message, e)
             }
@@ -245,6 +258,7 @@ class EqualizerController(context: Context) {
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val equalizerController = get<EqualizerController>()
+    private var sleepTimerCallback: (() -> Unit)? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -278,9 +292,11 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
-        SleepTimer.addOnFinishCallback {
+        val onSleepTimerFinish: () -> Unit = {
             player.stop()
         }
+        sleepTimerCallback = onSleepTimerFinish
+        SleepTimer.addOnFinishCallback(onSleepTimerFinish)
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -299,7 +315,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player!!
+        val player = mediaSession?.player ?: return
 
         if (!player.playWhenReady
             || player.mediaItemCount == 0
@@ -310,6 +326,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        sleepTimerCallback?.let { SleepTimer.removeOnFinishCallback(it) }
+        sleepTimerCallback = null
         equalizerController.releaseEqualizer()
         SleepTimer.stop()
         mediaSession?.run {
@@ -329,10 +347,13 @@ object SleepTimer {
     var timer: CountDownTimer? = null
     private val finishCallbacks = mutableListOf<() -> Unit>()
 
-    private val _minutesLeft = MutableStateFlow(1)
+    private val _minutesLeft = MutableStateFlow(5)
     val minutesLeft = _minutesLeft.asStateFlow()
+    private var configuredMinutes = 5
     fun updateMinutesLeft(value: Int) {
-        _minutesLeft.update { value.coerceIn(0, 120) / 5 * 5 }
+        val coerced = value.coerceIn(0, 120)
+        configuredMinutes = coerced
+        _minutesLeft.update { coerced }
     }
 
     private val _playCount = MutableStateFlow(1)
@@ -356,7 +377,7 @@ object SleepTimer {
         remainingTracks -= 1
         if (remainingTracks <= 0) {
             stop()
-            finishCallbacks.fastForEach { it.invoke() }
+            finishCallbacks.toList().fastForEach { it.invoke() }
         }
     }
 
@@ -365,16 +386,19 @@ object SleepTimer {
 
     fun start() {
         stop()
-        if (_minutesLeft.value <= 0) return
-        timer = object : CountDownTimer(_minutesLeft.value.toLong() * 60000L, 60000L) {
+        val durationMinutes = configuredMinutes.takeIf { it > 0 } ?: _minutesLeft.value
+        if (durationMinutes <= 0) return
+        _minutesLeft.update { durationMinutes }
+        timer = object : CountDownTimer(durationMinutes.toLong() * 60000L, 60000L) {
             override fun onTick(millisUntilFinished: Long) {
-                _minutesLeft.update { millisUntilFinished.toInt() / 60000 + 1 }
+                _minutesLeft.update { (millisUntilFinished / 60000L).toInt() + 1 }
             }
 
             override fun onFinish() {
-                finishCallbacks.fastForEach { it.invoke() }
                 _isRunning.update { false }
+                _minutesLeft.update { configuredMinutes }
                 timer = null
+                finishCallbacks.toList().fastForEach { it.invoke() }
             }
 
         }.start()
@@ -388,10 +412,15 @@ object SleepTimer {
 
         _isRunning.update { false }
         _isPlayCountRunning.update { false }
+        _minutesLeft.update { configuredMinutes }
         remainingTracks = 0
     }
 
     fun addOnFinishCallback(callback: () -> Unit) {
         finishCallbacks += callback
+    }
+
+    fun removeOnFinishCallback(callback: () -> Unit) {
+        finishCallbacks.remove(callback)
     }
 }

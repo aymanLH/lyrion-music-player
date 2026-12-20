@@ -98,7 +98,9 @@ class Settings(context: Context) {
     }
 
     private val _appearance = MutableStateFlow(
-        Theme.Appearance.entries[sharedPreferences.getInt(appearanceKey, 0)]
+        Theme.Appearance.entries.getOrElse(
+            sharedPreferences.getInt(appearanceKey, Theme.Appearance.System.ordinal)
+        ) { Theme.Appearance.System }
     )
     val appearance = _appearance.asStateFlow()
     fun updateAppearance(appearance: Theme.Appearance) {
@@ -294,7 +296,9 @@ class Settings(context: Context) {
         }
 
     var trackSort: TrackSort
-        get() = TrackSort.entries[sharedPreferences.getInt(trackSortKey, 0)]
+        get() = TrackSort.entries.getOrElse(
+            sharedPreferences.getInt(trackSortKey, 0)
+        ) { TrackSort.entries.first() }
         set(value) {
             with(sharedPreferences.edit()) {
                 putInt(trackSortKey, value.ordinal)
@@ -303,7 +307,9 @@ class Settings(context: Context) {
         }
 
     var trackSortOrder: SortOrder
-        get() = SortOrder.entries[sharedPreferences.getInt(trackSortOrderKey, 0)]
+        get() = SortOrder.entries.getOrElse(
+            sharedPreferences.getInt(trackSortOrderKey, 0)
+        ) { SortOrder.entries.first() }
         set(value) {
             with(sharedPreferences.edit()) {
                 putInt(trackSortOrderKey, value.ordinal)
@@ -312,7 +318,9 @@ class Settings(context: Context) {
         }
 
     var playlistSort: PlaylistSort
-        get() = PlaylistSort.entries[sharedPreferences.getInt(playlistSortKey, 0)]
+        get() = PlaylistSort.entries.getOrElse(
+            sharedPreferences.getInt(playlistSortKey, 0)
+        ) { PlaylistSort.entries.first() }
         set(value) {
             with(sharedPreferences.edit()) {
                 putInt(playlistSortKey, value.ordinal)
@@ -321,7 +329,9 @@ class Settings(context: Context) {
         }
 
     var playlistSortOrder: SortOrder
-        get() = SortOrder.entries[sharedPreferences.getInt(playlistSortOrderKey, 0)]
+        get() = SortOrder.entries.getOrElse(
+            sharedPreferences.getInt(playlistSortOrderKey, 0)
+        ) { SortOrder.entries.first() }
         set(value) {
             with(sharedPreferences.edit()) {
                 putInt(playlistSortOrderKey, value.ordinal)
@@ -399,9 +409,14 @@ class Settings(context: Context) {
     }
 
     private val _tabs = MutableStateFlow(
-        sharedPreferences.getString(tabOrderKey, null)?.let {
-            it.split(";").map {
-                Tab.valueOf(it)
+        sharedPreferences.getString(tabOrderKey, null)?.let { saved ->
+            val parsed = saved.split(";").mapNotNull { name ->
+                runCatching { Tab.valueOf(name) }.getOrNull()
+            }
+            if (parsed.isNotEmpty()) {
+                parsed + Tab.entries.filterNot { it in parsed }
+            } else {
+                Tab.entries.toList()
             }
         } ?: Tab.entries.toList()
     )
@@ -415,7 +430,9 @@ class Settings(context: Context) {
     }
 
     var defaultTab: Tab
-        get() = Tab.entries[sharedPreferences.getInt(defaultTabKey, 1)]
+        get() = Tab.entries.getOrElse(
+            sharedPreferences.getInt(defaultTabKey, 1)
+        ) { Tab.entries.first() }
         set(value) {
             with(sharedPreferences.edit()) {
                 putInt(defaultTabKey, value.ordinal)

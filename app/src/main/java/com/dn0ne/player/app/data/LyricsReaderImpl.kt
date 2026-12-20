@@ -3,6 +3,7 @@ package com.dn0ne.player.app.data
 import android.content.Context
 import android.util.Log
 import com.dn0ne.player.app.domain.lyrics.Lyrics
+import com.dn0ne.player.app.domain.lyrics.toSyncedLyrics
 import com.dn0ne.player.app.domain.result.DataError
 import com.dn0ne.player.app.domain.result.Result
 import com.dn0ne.player.app.domain.track.Track
@@ -42,11 +43,12 @@ class LyricsReaderImpl(private val context: Context) : LyricsReader {
 
             if (lyricsText.isNullOrBlank()) return Result.Success(null)
 
+            val synced = runCatching { lyricsText.toSyncedLyrics() }.getOrNull()
             Result.Success(
                 Lyrics(
                     uri = track.uri.toString(),
                     plain = lyricsText.split('\n'),
-                    synced = null,
+                    synced = synced,
                     areFromRemote = false
                 )
             )

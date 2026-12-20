@@ -2,6 +2,7 @@ package com.dn0ne.player.app.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.dn0ne.player.BuildConfig
 import com.dn0ne.player.R
 import com.dn0ne.player.app.data.download.DownloadErrorClassifier
 import com.dn0ne.player.app.data.download.DownloadErrorKind
@@ -777,22 +778,22 @@ class DownloadRepositoryImpl(
 
         return when (val preState = state.downloadState) {
             is DownloadState.Cancelable -> {
-                val result = engine.cancel(preState.taskId)
-                if (result) {
-                    preState.job.cancel()
-                    val progress = (preState as? DownloadState.Running)?.progress
-                    updateState {
-                        it.copy(
-                            downloadState = DownloadState.Canceled(
-                                action = preState.action,
-                                progress = progress,
-                            )
+                // Always cancel the coroutine and mark the task canceled so cancel never
+                // silently fails if yt-dlp hasn't spawned yet or just exited.
+                runCatching { engine.cancel(preState.taskId) }
+                preState.job.cancel()
+                val progress = (preState as? DownloadState.Running)?.progress
+                updateState {
+                    it.copy(
+                        downloadState = DownloadState.Canceled(
+                            action = preState.action,
+                            progress = progress,
                         )
-                    }
-                    notifications.cancel(id)
-                    triggerDispatch()
+                    )
                 }
-                result
+                notifications.cancel(id)
+                triggerDispatch()
+                true
             }
 
             DownloadState.Idle -> {
@@ -971,10 +972,12 @@ class DownloadRepositoryImpl(
                         downloadState = DownloadState.Canceled(recovery.action),
                     )
                 } else if (recovery != null) {
-                    Log.w(
-                        "YT_DEBUG",
-                        "Auto-resume limit reached for task=${task.id}; leaving it canceled and manually resumable",
-                    )
+                    if (BuildConfig.DEBUG) {
+                        Log.w(
+                            "YT_DEBUG",
+                            "Auto-resume limit reached for task=${task.id}; leaving it canceled and manually resumable",
+                        )
+                    }
                     state.copy(downloadState = DownloadState.Canceled(recovery.action))
                 } else {
                     when (preState) {
@@ -995,7 +998,7 @@ class DownloadRepositoryImpl(
             pendingResumptions.putAll(recoveredCandidates.filterKeys { it !in _tasks.value })
             _tasks.value = restored + _tasks.value
         }
-        if (recoveredCandidates.isNotEmpty()) {
+        if (recoveredCandidates.isNotEmpty() && BuildConfig.DEBUG) {
             Log.i("YT_DEBUG", "Found ${recoveredCandidates.size} interrupted task(s), waiting for foreground UI to resume them")
         }
     }
@@ -1024,7 +1027,7 @@ class DownloadRepositoryImpl(
         const val MAX_AUTO_RESUMES = 2
         const val MAX_THUMBNAIL_BYTES = 10 * 1024 * 1024
         const val TAG = "DownloadRepository"
-        const val MAX_CONCURRENCY = 3
+        const val MAX_CONCURRENCY = 2
         const val QUEUE_PREFERENCES = "download-queue"
         const val QUEUE_KEY = "tasks"
         const val PERSIST_DEBOUNCE_MILLIS = 750L
