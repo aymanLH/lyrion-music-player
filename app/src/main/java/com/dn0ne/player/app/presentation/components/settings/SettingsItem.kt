@@ -1,6 +1,7 @@
 package com.dn0ne.player.app.presentation.components.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
+import com.dn0ne.player.app.presentation.components.pressScale
 
 data class SettingsItem(
     val title: String,
@@ -35,6 +39,7 @@ fun SettingsItem(
     modifier: Modifier = Modifier
 ) {
     val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .background(
@@ -44,7 +49,8 @@ fun SettingsItem(
                     MaterialTheme.colorScheme.surfaceContainer
                 }
             )
-            .clickable {
+            .pressScale(interactionSource, pressedScale = 0.985f)
+            .clickable(interactionSource = interactionSource, indication = LocalIndication.current) {
                 item.onClick()
             }
             .padding(horizontal = 24.dp, vertical = 16.dp),

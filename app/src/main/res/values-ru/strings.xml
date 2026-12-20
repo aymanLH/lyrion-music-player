@@ -275,6 +275,8 @@
     <string name="floating_mini_player">Плавающий мини-плеер</string>
     <string name="floating_mini_player_explain">Показывать мини-плеер в виде плавающей панели с закруглёнными углами</string>
     <string name="floating_mini_player_height">Высота плавающего мини-плеера</string>
+    <string name="glass_mini_player">Стеклянный мини-плеер</string>
+    <string name="glass_mini_player_explain">Показывать мини-плеер с мягким размытием и прозрачностью</string>
 
     <!-- Tabs settings -->
     <string name="tabs">Вкладки</string>

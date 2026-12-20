@@ -19,12 +19,16 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -90,6 +94,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -119,6 +125,8 @@ import com.dn0ne.player.app.presentation.components.CoverArt
 import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
 import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
 import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
+import com.dn0ne.player.app.presentation.components.AnimatedPlayPauseIcon
+import com.dn0ne.player.app.presentation.components.pressScale
 import com.dn0ne.player.app.presentation.components.artworkBottomFade
 import com.dn0ne.player.app.presentation.components.TrackMenuButton
 import com.dn0ne.player.app.presentation.components.isSystemInLandscapeOrientation
@@ -164,6 +172,7 @@ fun PlayerSheet(
     val playbackState by playbackStateFlow.collectAsState()
     val floatingMiniPlayer by settings.floatingMiniPlayer.collectAsState()
     val floatingMiniPlayerHeight by settings.floatingMiniPlayerHeight.collectAsState()
+    val glassMiniPlayer by settings.glassMiniPlayer.collectAsState()
     val isExpanded by remember {
         derivedStateOf {
             playbackState.isPlayerExpanded
@@ -267,6 +276,8 @@ fun PlayerSheet(
             .background(
                 color = if (isExpanded) {
                     MaterialTheme.colorScheme.surfaceContainer
+                } else if (glassMiniPlayer) {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.12f)
                 } else {
                     Color.White.copy(alpha = 0.14f)
                         .compositeOver(MaterialTheme.colorScheme.background)
@@ -290,6 +301,7 @@ fun PlayerSheet(
                 BottomPlayer(
                     playbackStateFlow = playbackStateFlow,
                     isFloating = floatingMiniPlayer,
+                    glass = glassMiniPlayer,
                     floatingMiniPlayerHeight = floatingMiniPlayerHeight.dp,
                     onClick = {
                         onPlayerExpandedChange(true)
@@ -391,6 +403,7 @@ fun PlayerSheet(
 fun BottomPlayer(
     playbackStateFlow: StateFlow<PlaybackState>,
     isFloating: Boolean,
+    glass: Boolean,
     floatingMiniPlayerHeight: Dp,
     onClick: () -> Unit,
     onPlayClick: () -> Unit,
@@ -401,6 +414,7 @@ fun BottomPlayer(
     onSeekToQueueIndex: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     // Let the artwork follow the floating bar height so a taller bar does not
     // leave a small cover floating in empty space.
     val coverArtSize = if (isFloating) {
@@ -413,10 +427,36 @@ fun BottomPlayer(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clickable {
+            .pressScale(interactionSource, pressedScale = 0.985f)
+            .clickable(interactionSource = interactionSource, indication = LocalIndication.current) {
                 onClick()
             }
     ) {
+        if (glass) {
+            val backdrop = LocalResolvedArtworkBackdrop.current?.fullBlur
+            if (backdrop != null) {
+                Image(
+                    painter = remember(backdrop) { BitmapPainter(backdrop) },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.62f,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.48f))
+                    .border(
+                        width = 0.7.dp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                        shape = if (isFloating) RoundedCornerShape(36.dp) else RoundedCornerShape(
+                            topStart = 36.dp,
+                            topEnd = 36.dp,
+                        ),
+                    )
+            )
+        }
         val playbackState by playbackStateFlow.collectAsState()
         val currentTrack by remember {
             derivedStateOf {
@@ -433,17 +473,19 @@ fun BottomPlayer(
                 playbackState.position
             }
         }
+        val progress by animateFloatAsState(
+            targetValue = (position.toFloat() / currentTrack.duration.coerceAtLeast(1)).coerceIn(0f, 1f),
+            animationSpec = tween(durationMillis = 800, easing = LinearEasing),
+            label = "bottom-player-progress",
+        )
 
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(
-                    animateFloatAsState(
-                        targetValue = position.toFloat() / currentTrack.duration,
-                        animationSpec = tween(durationMillis = 1000, easing = LinearEasing),
-                        label = "bottom-player-progress"
-                    ).value
-                )
+                .matchParentSize()
+                .graphicsLayer {
+                    scaleX = progress
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                }
                 .background(
                     color = Color.White.copy(alpha = 0.20f)
                         .compositeOver(MaterialTheme.colorScheme.background)
@@ -502,32 +544,20 @@ fun BottomPlayer(
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isPlaying) {
-                    IconButton(
-                        onClick = onPauseClick,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Pause,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-                } else {
-                    IconButton(
-                        onClick = onPlayClick,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
+                val transportSource = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = if (isPlaying) onPauseClick else onPlayClick,
+                    interactionSource = transportSource,
+                    modifier = Modifier.pressScale(transportSource),
+                ) {
+                    AnimatedPlayPauseIcon(isPlaying, MaterialTheme.colorScheme.onSurface)
                 }
 
+                val nextSource = remember { MutableInteractionSource() }
                 IconButton(
-                    onClick = onSeekToNextClick
+                    onClick = onSeekToNextClick,
+                    interactionSource = nextSource,
+                    modifier = Modifier.pressScale(nextSource),
                 ) {
                     val layoutDirection = LocalLayoutDirection.current
                     val isRtl = layoutDirection == LayoutDirection.Rtl
@@ -1606,9 +1636,11 @@ fun PlaybackControl(
         ) {
             val layoutDirection = LocalLayoutDirection.current
             val isRtl = layoutDirection == LayoutDirection.Rtl
+            val previousSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onSeekToPreviousClick,
-                modifier = Modifier.size(48.dp)
+                interactionSource = previousSource,
+                modifier = Modifier.pressScale(previousSource).size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
@@ -1624,36 +1656,19 @@ fun PlaybackControl(
                 )
             }
 
-            if (isPlaying) {
-                IconButton(
-                    onClick = onPauseClick,
-                    modifier = Modifier.size(60.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Pause,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
-            } else {
-                IconButton(
-                    onClick = onPlayClick,
-                    modifier = Modifier.size(60.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp)
-
-                    )
-                }
+            val playPauseSource = remember { MutableInteractionSource() }
+            IconButton(
+                onClick = if (isPlaying) onPauseClick else onPlayClick,
+                interactionSource = playPauseSource,
+                modifier = Modifier.pressScale(playPauseSource).size(60.dp)
+            ) {
+                AnimatedPlayPauseIcon(isPlaying, MaterialTheme.colorScheme.onSurfaceVariant)
             }
-
+            val nextSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onSeekToNextClick,
-                modifier = Modifier.size(48.dp)
+                interactionSource = nextSource,
+                modifier = Modifier.pressScale(nextSource).size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,

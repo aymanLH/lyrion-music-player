@@ -64,6 +64,7 @@ class Settings(context: Context) {
     private val jumpToBeginningKey = "jump-to-beginning"
     private val floatingMiniPlayerKey = "floating-mini-player"
     private val floatingMiniPlayerHeightKey = "floating-mini-player-height"
+    private val glassMiniPlayerKey = "glass-mini-player"
 
     private val gridPlaylistsKey = "grid-playlists"
 
@@ -492,6 +493,18 @@ class Settings(context: Context) {
         _floatingMiniPlayerHeight.update { value }
         with(sharedPreferences.edit()) {
             putInt(floatingMiniPlayerHeightKey, value)
+            apply()
+        }
+    }
+
+    private val _glassMiniPlayer = MutableStateFlow(
+        sharedPreferences.getBoolean(glassMiniPlayerKey, false)
+    )
+    val glassMiniPlayer = _glassMiniPlayer.asStateFlow()
+    fun updateGlassMiniPlayer(value: Boolean) {
+        _glassMiniPlayer.update { value }
+        with(sharedPreferences.edit()) {
+            putBoolean(glassMiniPlayerKey, value)
             apply()
         }
     }

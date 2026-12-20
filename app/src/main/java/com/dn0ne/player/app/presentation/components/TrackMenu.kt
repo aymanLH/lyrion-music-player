@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AddToQueue
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dn0ne.player.R
+import com.dn0ne.player.app.presentation.components.pressScale
 
 @Composable
 fun TrackMenu(
@@ -247,8 +249,11 @@ fun TrackMenuButton(
         var isMenuExpanded by remember {
             mutableStateOf(false)
         }
+        val interactionSource = remember { MutableInteractionSource() }
 
         IconButton(
+            interactionSource = interactionSource,
+            modifier = Modifier.pressScale(interactionSource),
             onClick = {
                 isMenuExpanded = true
             }

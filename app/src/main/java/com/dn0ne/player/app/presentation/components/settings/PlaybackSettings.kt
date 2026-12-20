@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -135,6 +136,15 @@ fun PlaybackSettings(
             icon = Icons.Rounded.PictureInPictureAlt,
             isChecked = floatingMiniPlayer,
             onCheckedChange = settings::updateFloatingMiniPlayer
+        )
+
+        val glassMiniPlayer by settings.glassMiniPlayer.collectAsState()
+        SettingSwitch(
+            title = context.resources.getString(R.string.glass_mini_player),
+            supportingText = context.resources.getString(R.string.glass_mini_player_explain),
+            icon = Icons.Rounded.Layers,
+            isChecked = glassMiniPlayer,
+            onCheckedChange = settings::updateGlassMiniPlayer
         )
 
         var floatingMiniPlayerHeight by remember {

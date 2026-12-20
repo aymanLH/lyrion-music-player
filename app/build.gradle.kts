@@ -30,9 +30,9 @@ android {
         applicationId = "com.dn0ne.lotus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1_003_024
+        versionCode = 1_003_025
         // Local laptop build: bump the last digit for every build made here.
-        versionName = "1.3.0.24"
+        versionName = "1.3.0.25"
 
         ndk {
             abiFilters.clear()

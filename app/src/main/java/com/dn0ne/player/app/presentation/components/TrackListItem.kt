@@ -1,7 +1,8 @@
 package com.dn0ne.player.app.presentation.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,15 +17,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dn0ne.player.R
 import com.dn0ne.player.app.domain.track.Track
+import com.dn0ne.player.app.presentation.components.LocalTrackPlaybackIsPlaying
+import com.dn0ne.player.app.presentation.components.PlaybackActivityIndicator
+import com.dn0ne.player.app.presentation.components.pressScale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -44,20 +47,18 @@ fun TrackListItem(
     dragHandle: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .clip(ShapeDefaults.Medium)
+            .pressScale(interactionSource, pressedScale = 0.985f)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 onLongClick = onLongClick
             ) {
                 onClick()
             }
-            .background(
-                color = if (isCurrent) {
-                    Color.White.copy(alpha = 0.14f)
-                        .compositeOver(MaterialTheme.colorScheme.background)
-                } else Color.Transparent
-            )
             .padding(vertical = 8.dp)
             .padding(start = 8.dp, end = if (dragHandle != null) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -68,6 +69,14 @@ fun TrackListItem(
             modifier = Modifier.fillMaxWidth(.8f),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
+            if (isCurrent) {
+                PlaybackActivityIndicator(
+                    isPlaying = LocalTrackPlaybackIsPlaying.current,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
 
             CoverArt(
                 uri = track.coverArtUri,

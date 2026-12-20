@@ -295,6 +295,8 @@
     <string name="floating_mini_player">Floating mini player</string>
     <string name="floating_mini_player_explain">Show the mini player as a rounded floating bar above the bottom edge</string>
     <string name="floating_mini_player_height">Floating mini player height</string>
+    <string name="glass_mini_player">Glass mini player</string>
+    <string name="glass_mini_player_explain">Show a softly blurred, translucent mini player surface</string>
 
     <!-- Tabs settings -->
     <string name="tabs">Tabs</string>

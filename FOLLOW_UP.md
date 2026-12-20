@@ -45,6 +45,8 @@ All commits below are on `fix/architecture-and-bugs`, branched from `origin/main
 | `3351d33` | `1.3.0.21` | Lowered cover by `44.dp`, slightly expanded height to `maxWidth * 1.06f` (`fillBounds = true`), added optional `topFraction` feather to `artworkBottomFade`, added `FullArtworkBlurBackdrop` to `LyricsSheet`, matched `TrackListItem` active highlight to mini player bar color formula. |
 | `b4d0d60` | `1.3.0.22` | Added cached `topLuminance` & `overallLuminance` analysis in `BitChordCoverBackdrop.kt` for adaptive darkening on bright/white artwork (stronger top scrim up to `0.72` + lower backdrop darkening up to `+0.28` in dark theme); added `iconTint` to `TrackMenuButton`; raised cover to `(statusBarTop - 4.dp).coerceAtLeast(0.dp)` with tight `topFraction = 0.05f`; softened `FullArtworkBlurBackdrop` (`FULL_BLUR_PASSES = 2`, `radius = min/16`, lifted vibrance, scrim `0.18/0.26/0.38` dark); extended `FullArtworkBlurBackdrop` to `Queue`, `SettingsSheet` (including `AboutPage`), and `TrackInfoSheet`; removed hardcoded `lyrionPurple` / `lyrionBranded()` on `AboutPage` in Album Cover mode; softened `SettingsItem` opacity to `0.78f`; matched `QueueItem` active highlight to mini player bar. |
 | *(this commit)* | `1.3.0.23` | Made **Shuffle** and **Repeat ("boucle")** top bar buttons use the exact same color as their peer icons (`topBarIconTint` / `onSurfaceVariant` when active, dimmed `.copy(alpha = 0.38f)` when inactive/off) across all 3 `ExpandedPlayer` layouts instead of `MaterialTheme.colorScheme.primary`. Added this `FOLLOW_UP.md` guide. |
+| `a6f0315` | `1.3.0.24` | Optimized seek bar animation drawing, removed global Coil crossfades, and softened sheet/navigation transitions. |
+| *(this work)* | `1.3.0.25` | Studied Mochy-Music and BitChord motion patterns; added optional cached-art glass mini player, spring press feedback, animated play/pause icons, and a current-track equalizer/stop indicator; removed the track-row highlight. |
 
 ---
 
@@ -65,12 +67,12 @@ All commits below are on `fix/architecture-and-bugs`, branched from `origin/main
 ### Version Bumping (`app/build.gradle.kts`)
 Every local build installed to the phone **must** bump both `versionCode` and `versionName` in `app/build.gradle.kts`:
 ```kotlin
-versionCode = 1_003_023
+versionCode = 1_003_025
 // Local laptop build: bump the last digit for every build made here.
-versionName = "1.3.0.23"
+versionName = "1.3.0.25"
 ```
 - **Scheme:** `1.3.0.XX` maps to `versionCode = 1_003_0XX` (strictly monotonic so `adb install -r` never hits `INSTALL_FAILED_VERSION_DOWNGRADE`).
-- Next local build after this doc: `1.3.0.24` / `1_003_024`.
+- Next local build after this doc: `1.3.0.26` / `1_003_026`.
 
 ### Building Release APKs
 Run from the repo root:
@@ -88,7 +90,7 @@ Each APK is sanity-checked by `build-releases.ps1` to verify it only contains na
 ### Signing & Application ID
 - `applicationId = "com.dn0ne.lotus"` with `applicationIdSuffix = ".release"` → installed package name is `com.dn0ne.lotus.release` (`.debug` for debug builds).
 - `signingConfigs` loads `keystore.properties` or env vars (`KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
-- On this laptop there is no release keystore, so release builds fall back to `C:\Users\Sicar\.android\debug.keystore`. **Keep this fallback intact** so updates install seamlessly over `1.3.0.15`–`1.3.0.23+` without wiping user data (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
+- On this laptop there is no release keystore, so release builds fall back to `C:\Users\Sicar\.android\debug.keystore`. **Keep this fallback intact** so updates install seamlessly over `1.3.0.15`–`1.3.0.25+` without wiping user data (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
 - `isMinifyEnabled = true`, `isShrinkResources = true`, `isCrunchPngs = true`, `compileSdk = 35`, `targetSdk = 35`, `minSdk = 24`.
 
 ### Installing on the Test Device (Wireless ADB)
@@ -97,7 +99,7 @@ Each APK is sanity-checked by `build-releases.ps1` to verify it only contains na
 - **Install & verify command:**
   ```powershell
   $adb = "C:\Android\platform-tools\adb.exe"
-  $apk = "C:\code projects\music app\lyrion-releases\lyrion-1.3.0.23-armeabi-v7a.apk"
+  $apk = "C:\code projects\music app\lyrion-releases\lyrion-1.3.0.25-armeabi-v7a.apk"
   & $adb -s 192.168.11.100:39427 install -r $apk
   Write-Host "INSTALL_EXIT=$LASTEXITCODE"
   if ($LASTEXITCODE -eq 0) {

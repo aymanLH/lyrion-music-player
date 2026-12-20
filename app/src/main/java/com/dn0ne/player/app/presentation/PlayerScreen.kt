@@ -120,6 +120,7 @@ import com.dn0ne.player.app.presentation.components.FullArtworkBlurBackdrop
 import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
 import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
 import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
+import com.dn0ne.player.app.presentation.components.LocalTrackPlaybackIsPlaying
 import com.dn0ne.player.app.presentation.components.PlaylistSortButton
 import com.dn0ne.player.app.presentation.components.ResolvedArtworkBackdrop
 import com.dn0ne.player.app.presentation.components.ShufflePlayButton
@@ -295,13 +296,14 @@ fun PlayerScreen(
     }
 
     val useAlbumCoverBackdrop = paletteStyle == Theme.PaletteStyle.AlbumCoverBackdrop
+    val glassMiniPlayer by viewModel.settings.glassMiniPlayer.collectAsState()
     val recentCoverArtUris by viewModel.settings.recentCoverArtUris.collectAsState()
     val currentCoverArtUri = currentTrack?.coverArtUri?.toString()
     val backdropContext = LocalContext.current
     var resolvedArtworkBackdrop by remember { mutableStateOf<ResolvedArtworkBackdrop?>(null) }
 
-    LaunchedEffect(useAlbumCoverBackdrop, currentCoverArtUri, recentCoverArtUris) {
-        if (!useAlbumCoverBackdrop) return@LaunchedEffect
+    LaunchedEffect(useAlbumCoverBackdrop, glassMiniPlayer, currentCoverArtUri, recentCoverArtUris) {
+        if (!useAlbumCoverBackdrop && !glassMiniPlayer) return@LaunchedEffect
         val candidates = buildList {
             if (!currentCoverArtUri.isNullOrBlank()) add(currentCoverArtUri)
             addAll(recentCoverArtUris)
@@ -381,6 +383,7 @@ fun PlayerScreen(
             LocalAlbumCoverBackdropActive provides useAlbumCoverBackdrop,
             LocalResolvedArtworkBackdrop provides resolvedArtworkBackdrop,
             LocalArtworkBackdropDarkTheme provides isDarkTheme,
+            LocalTrackPlaybackIsPlaying provides playbackState.isPlaying,
         ) {
 
             Box(
