@@ -44,10 +44,14 @@ class LyricsJson(): RealmObject {
     var uri: String = ""
     var json: String = ""
 
-    fun toLyrics(): Lyrics = Json.decodeFromString(json)
+    fun toLyrics(): Lyrics? = runCatching {
+        lyricsJsonFormat.decodeFromString<Lyrics>(json)
+    }.getOrNull()
 }
+
+private val lyricsJsonFormat = Json { ignoreUnknownKeys = true }
 
 fun Lyrics.toLyricsJson(): LyricsJson = LyricsJson().apply {
     uri = this@toLyricsJson.uri
-    json = Json.encodeToString(this@toLyricsJson)
+    json = lyricsJsonFormat.encodeToString(this@toLyricsJson)
 }

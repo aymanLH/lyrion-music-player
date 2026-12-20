@@ -32,9 +32,11 @@ import com.dn0ne.player.app.presentation.components.snackbar.SnackbarController
 import com.dn0ne.player.app.presentation.components.snackbar.SnackbarEvent
 import com.dn0ne.player.core.data.Settings
 import com.yausername.youtubedl_android.YoutubeDL
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.statement.readRawBytes
 import java.io.File
 import java.security.MessageDigest
-import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -81,6 +83,12 @@ class DownloadRepositoryImpl(
     private val notifications: DownloadNotifications,
     private val historyRepository: DownloadHistoryRepository,
     private val settings: Settings,
+    private val httpClient: HttpClient,
+    private val json: Json = Json {
+        ignoreUnknownKeys = true
+        allowStructuredMapKeys = true
+        encodeDefaults = true
+    },
 ) : DownloadRepository {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,12 +104,6 @@ class DownloadRepositoryImpl(
 
     private val queuePreferences =
         appContext.getSharedPreferences(QUEUE_PREFERENCES, Context.MODE_PRIVATE)
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        allowStructuredMapKeys = true
-        encodeDefaults = true
-    }
 
     init {
         scope.launch {
@@ -1005,17 +1007,13 @@ class DownloadRepositoryImpl(
 
     // endregion
 
-    private fun ensureOpusThumbnail(file: File, info: VideoInfo) {
+    private suspend fun ensureOpusThumbnail(file: File, info: VideoInfo) {
         runCatching {
             if (OpusTagEditor.readComments(file).any { it.first == "METADATA_BLOCK_PICTURE" }) {
                 return
             }
             val thumbnail = info.thumbnail?.takeIf { it.startsWith("https://") } ?: return
-            val connection = URL(thumbnail).openConnection().apply {
-                connectTimeout = 10_000
-                readTimeout = 15_000
-            }
-            val bytes = connection.getInputStream().use { it.readNBytes(MAX_THUMBNAIL_BYTES + 1) }
+            val bytes = httpClient.get(thumbnail).readRawBytes()
             if (bytes.isEmpty() || bytes.size > MAX_THUMBNAIL_BYTES) return
             OpusTagEditor.update(file, Metadata(coverArtBytes = bytes))
         }.onFailure { error ->

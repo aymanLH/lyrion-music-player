@@ -2,26 +2,24 @@ package com.dn0ne.player.app.data.download
 
 import android.content.Context
 import android.util.Log
+import com.dn0ne.player.BuildConfig
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * Owns the youtubedl-android native engine lifecycle.
  *
- * Initialization starts as soon as this singleton is created (at app start) and runs on
- * [Dispatchers.IO]. Every operation awaits [awaitReady] first, so callers never need to
- * care whether the python/ffmpeg binaries have finished unpacking.
+ * Initializes lazily on the first call to [awaitReady] (running on [Dispatchers.IO]) so
+ * local-only app launches never pay the Python/FFmpeg unpacking cost.
  */
 interface YtDlpEngine {
     val isReady: StateFlow<Boolean>
@@ -46,33 +44,29 @@ class YtDlpEngineImpl(
     context: Context,
 ) : YtDlpEngine {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val ready = CompletableDeferred<Unit>()
+    private val initMutex = Mutex()
 
     private val _isReady = MutableStateFlow(false)
     override val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
-    init {
-        scope.launch {
-            initialize()
-        }
-    }
-
-    private suspend fun initialize() {
-        try {
-            YoutubeDL.init(appContext)
-            FFmpeg.init(appContext)
-            _isReady.value = true
-            ready.complete(Unit)
-            Log.i(TAG, "yt-dlp and ffmpeg initialized (version ${YoutubeDL.getInstance().version(appContext)})")
-        } catch (throwable: Throwable) {
-            Log.e(TAG, "Failed to initialize yt-dlp/ffmpeg", throwable)
-            ready.completeExceptionally(throwable)
-        }
-    }
-
     override suspend fun awaitReady() {
-        ready.await()
+        if (_isReady.value) return
+        initMutex.withLock {
+            if (_isReady.value) return
+            withContext(Dispatchers.IO) {
+                try {
+                    YoutubeDL.init(appContext)
+                    FFmpeg.init(appContext)
+                    _isReady.value = true
+                    if (BuildConfig.DEBUG) {
+                        Log.i(TAG, "yt-dlp and ffmpeg initialized (version ${YoutubeDL.getInstance().version(appContext)})")
+                    }
+                } catch (throwable: Throwable) {
+                    Log.e(TAG, "Failed to initialize yt-dlp/ffmpeg", throwable)
+                    throw throwable
+                }
+            }
+        }
     }
 
     override suspend fun execute(

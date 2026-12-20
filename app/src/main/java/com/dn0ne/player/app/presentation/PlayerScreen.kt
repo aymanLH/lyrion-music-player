@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import com.dn0ne.player.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -224,12 +225,16 @@ fun PlayerScreen(
 
         // Keep the existing bitmap-driven extraction. The currently displayed palette remains
         // in place until KMPalette finishes extracting the next cover.
-        Log.d("YT_DEBUG", "Theme palette extraction start trackId=$trackId thread=${Thread.currentThread().name}")
+        if (BuildConfig.DEBUG) {
+            Log.d("YT_DEBUG", "Theme palette extraction start trackId=$trackId thread=${Thread.currentThread().name}")
+        }
         withContext(Dispatchers.Default) {
             dominantColorState.updateFrom(bitmap)
         }
         val result = snapshotFlow { dominantColorState.result }.filterNotNull().first()
-        Log.d("YT_DEBUG", "Theme palette extraction finish trackId=$trackId thread=${Thread.currentThread().name} success=${result.paletteOrNull != null}")
+        if (BuildConfig.DEBUG) {
+            Log.d("YT_DEBUG", "Theme palette extraction finish trackId=$trackId thread=${Thread.currentThread().name} success=${result.paletteOrNull != null}")
+        }
         val swatches = result.paletteOrNull?.swatches?.sortedByDescending { it.population }
         val paletteSeed = swatches?.let { paletteSwatches ->
             val firstSwatch = paletteSwatches.firstOrNull()
@@ -477,17 +482,21 @@ fun PlayerScreen(
                     { screen: String, isOpen: Boolean ->
                         if (isOpen) activeDownloadScreens[screen] = true
                         else activeDownloadScreens.remove(screen)
-                        Log.i(
-                            "YT_DEBUG",
-                            "Download screen state screen=$screen open=$isOpen " +
-                                    "destination=${latestDestination.value} " +
-                                    "active=${activeDownloadScreens.keys.joinToString()}",
-                        )
+                        if (BuildConfig.DEBUG) {
+                            Log.i(
+                                "YT_DEBUG",
+                                "Download screen state screen=$screen open=$isOpen " +
+                                        "destination=${latestDestination.value} " +
+                                        "active=${activeDownloadScreens.keys.joinToString()}",
+                            )
+                        }
                         Unit
                     }
                 }
                 LaunchedEffect(currentDestination) {
-                    Log.i("YT_DEBUG", "Player navigation destination=$currentDestination")
+                    if (BuildConfig.DEBUG) {
+                        Log.i("YT_DEBUG", "Player navigation destination=$currentDestination")
+                    }
                 }
                 val canComposeJumpButtons = !isDownloadScreenOpen &&
                         !showAddToOrCreatePlaylistSheet &&
@@ -1149,11 +1158,13 @@ fun PlayerScreen(
                                 onCoverArtLoaded = { trackId, bitmap ->
                                     val activeTrackId = viewModel.playbackState.value.currentTrack?.uri?.toString()
                                     if (trackId == activeTrackId) {
-                                        Log.d("YT_DEBUG", "Theme cover callback trackId=$trackId bitmap=${bitmap != null}")
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("YT_DEBUG", "Theme cover callback trackId=$trackId bitmap=${bitmap != null}")
+                                        }
                                         solidCoverColor = null
                                         coverArtBitmap = bitmap
                                         coverArtBitmapTrackId = trackId
-                                    } else {
+                                    } else if (BuildConfig.DEBUG) {
                                         Log.d("YT_DEBUG", "Theme cover callback ignored stale trackId=$trackId active=$activeTrackId")
                                     }
                                 },

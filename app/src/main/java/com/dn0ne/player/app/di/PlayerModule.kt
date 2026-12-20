@@ -50,7 +50,17 @@ import org.koin.dsl.module
 
 val playerModule = module {
 
-    single<YtDlpEngine>(createdAtStart = true) {
+    single<Json> {
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            coerceInputValues = true
+            allowStructuredMapKeys = true
+            encodeDefaults = true
+        }
+    }
+
+    single<YtDlpEngine> {
         YtDlpEngineImpl(context = androidContext())
     }
 
@@ -63,7 +73,7 @@ val playerModule = module {
     }
 
     single<YoutubeProvider> {
-        YoutubeProviderImpl(engine = get(), httpClient = get())
+        YoutubeProviderImpl(engine = get(), httpClient = get(), json = get())
     }
 
     single<DownloadRepository>(createdAtStart = true) {
@@ -75,6 +85,8 @@ val playerModule = module {
             notifications = get(),
             historyRepository = get(),
             settings = get(),
+            httpClient = get(),
+            json = get(),
         )
     }
 
@@ -130,14 +142,12 @@ val playerModule = module {
     single<HttpClient> {
         HttpClient(CIO) {
             install(ContentNegotiation) {
-                json(
-                    Json {
-                        ignoreUnknownKeys = true
-                    }
-                )
+                json(get<Json>())
             }
             install(HttpTimeout) {
-                requestTimeoutMillis = 180000
+                connectTimeoutMillis = 10_000
+                requestTimeoutMillis = 30_000
+                socketTimeoutMillis = 30_000
             }
         }
     }

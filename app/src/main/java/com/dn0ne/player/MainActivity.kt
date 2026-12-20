@@ -345,12 +345,8 @@ class MainActivity : ComponentActivity() {
                                 )
 
                                 onDispose {
-                                    // The ViewModel survives a configuration change and keeps
-                                    // using this controller, so releasing it would leave the
-                                    // position loop talking to a released instance.
-                                    if (!this@MainActivity.isChangingConfigurations) {
-                                        MediaController.releaseFuture(controllerFuture)
-                                    }
+                                    viewModel.player = null
+                                    MediaController.releaseFuture(controllerFuture)
                                 }
                             }
 

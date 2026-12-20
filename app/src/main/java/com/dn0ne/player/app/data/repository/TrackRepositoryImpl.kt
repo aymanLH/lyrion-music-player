@@ -2,9 +2,12 @@ package com.dn0ne.player.app.data.repository
 
 import android.content.ContentUris
 import android.content.Context
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import androidx.compose.ui.util.fastForEach
 import androidx.core.database.getIntOrNull
@@ -13,6 +16,9 @@ import androidx.core.database.getStringOrNull
 import androidx.media3.common.MediaItem
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.core.data.Settings
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import java.util.concurrent.TimeUnit
 
 class TrackRepositoryImpl(
@@ -298,6 +304,23 @@ class TrackRepositoryImpl(
         }
 
         return trackIdToGenreMap
+    }
+
+    override fun observeMediaChanges(): Flow<Unit> = callbackFlow {
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        context.contentResolver.registerContentObserver(collection, true, observer)
+        awaitClose {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
     }
 
     private fun escapeLikePattern(path: String): String =

@@ -58,7 +58,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -81,10 +87,84 @@ class PlayerViewModel(
     private val playbackLink: PlaybackLink,
     private val previewPlayer: PreviewPlayer
 ) : ViewModel() {
+    private val _playerFlow = MutableStateFlow<Player?>(null)
+    private val playerListener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _playbackState.update {
+                it.copy(playWhenReady = playWhenReady)
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _playbackState.update {
+                it.copy(
+                    isPlaying = isPlaying
+                )
+            }
+
+            // The preview and the main player must never play together.
+            if (isPlaying) {
+                previewPlayer.pause()
+            }
+
+            positionUpdateJob?.cancel()
+            if (isPlaying) {
+                positionUpdateJob = startPositionUpdate()
+            }
+        }
+
+        override fun onMediaItemTransition(
+            mediaItem: MediaItem?,
+            reason: Int
+        ) {
+            if (isReorderingQueue) return
+
+            val mediaItemUri = mediaItem?.localConfiguration?.uri
+            _playbackState.update {
+                it.copy(
+                    currentTrack = it.playlist?.trackList?.fastFirstOrNull { track ->
+                        track.uri == mediaItemUri || track.mediaItem == mediaItem
+                    }.also { savedPlayerState.track = it },
+                    currentMediaItemIndex = player?.currentMediaItemIndex ?: -1,
+                    position = 0L
+                )
+            }
+
+            if (_playbackState.value.isLyricsSheetExpanded) {
+                loadLyrics()
+            }
+
+            positionUpdateJob?.cancel()
+            positionUpdateJob = startPositionUpdate()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (isReorderingQueue) return
+
+            val currentIndex = player?.currentMediaItemIndex ?: -1
+            _playbackState.update { state ->
+                state.copy(
+                    currentMediaItemIndex = currentIndex,
+                    currentTrack = state.playlist?.trackList?.firstOrNull {
+                        it.mediaItem == player?.currentMediaItem
+                    } ?: state.currentTrack
+                )
+            }
+        }
+    }
+
     var player: Player? = null
         set(value) {
+            if (field === value) return
+            field?.removeListener(playerListener)
             field = value
             playbackLink.mainPlayer = value
+            value?.addListener(playerListener)
+            positionUpdateJob?.cancel()
+            if (value?.isPlaying == true) {
+                positionUpdateJob = startPositionUpdate()
+            }
+            _playerFlow.value = value
         }
 
     private val _settingsSheetState = MutableStateFlow(
@@ -160,54 +240,62 @@ class PlayerViewModel(
         }
     }
 
-    val albumPlaylists = _trackList.map {
-        it.groupBy { it.album }.entries.map {
+    val albumPlaylists = _trackList.map { tracks ->
+        tracks.groupBy { it.album }.entries.map {
             Playlist(
                 name = it.key,
                 trackList = it.value
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = emptyList()
-    )
-    val artistPlaylists = _trackList.map {
-        it.groupBy { it.artist }.entries.map {
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+    val artistPlaylists = _trackList.map { tracks ->
+        tracks.groupBy { it.artist }.entries.map {
             Playlist(
                 name = it.key,
                 trackList = it.value
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = emptyList()
-    )
-    val genrePlaylists = _trackList.map {
-        it.groupBy { it.genre }.entries.map {
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+    val genrePlaylists = _trackList.map { tracks ->
+        tracks.groupBy { it.genre }.entries.map {
             Playlist(
                 name = it.key,
                 trackList = it.value
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = emptyList()
-    )
-    val folderPlaylists = _trackList.map {
-        it.groupBy { it.data.substringBeforeLast('/') }.entries.map {
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+    val folderPlaylists = _trackList.map { tracks ->
+        tracks.groupBy { it.data.substringBeforeLast('/') }.entries.map {
             Playlist(
                 name = it.key.substringAfterLast('/'),
                 trackList = it.value
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = emptyList()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
 
     val playlists = playlistRepository.getPlaylists().stateIn(
         scope = viewModelScope,
@@ -280,78 +368,94 @@ class PlayerViewModel(
     private val _pendingTrackUris = Channel<Uri>()
     private var lyricsFetchAllJob: Job? = null
 
-    init {
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun observeLibraryChanges() {
         viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
-                val tracks = trackRepository.getTracks()
-
-                if (_trackList.value.size != tracks.size || !_trackList.value.containsAll(tracks)) {
-                    _trackList.update {
-                        tracks.sortedBy(_trackSort.value, _trackSortOrder.value)
-                    }
-
-                    val refreshedTracksByUri = _trackList.value.associateBy { it.uri }
-
-                    if (_trackInfoSheetState.value.track != null) {
-                        _trackInfoSheetState.update { state ->
-                            state.copy(
-                                track = state.track?.let { refreshedTracksByUri[it.uri] }
-                            )
-                        }
-                    }
-
-                    // Editing metadata changes the track object but keeps the same
-                    // URI. Only invalidate playback when the playing track actually
-                    // disappeared from the library (e.g. the file was deleted or moved).
-                    val stalePlaybackState = _playbackState.value
-                    val currentTrackStillExists = stalePlaybackState.currentTrack
-                        ?.let { refreshedTracksByUri.containsKey(it.uri) } == true
-
-                    if (stalePlaybackState.currentTrack != null && !currentTrackStillExists) {
-                        _playbackState.update {
-                            PlaybackState()
-                        }
-
-                        withContext(Dispatchers.Main) {
-                            player?.stop()
-                            player?.clearMediaItems()
-                        }
-                    } else {
-                        _playbackState.update { state ->
-                            state.copy(
-                                playlist = state.playlist?.copy(
-                                    trackList = state.playlist.trackList.map { track ->
-                                        refreshedTracksByUri[track.uri] ?: track
-                                    }
-                                ),
-                                currentTrack = state.currentTrack?.let { track ->
-                                    refreshedTracksByUri[track.uri] ?: track
-                                },
-                                originalTrackList = state.originalTrackList?.map { track ->
-                                    refreshedTracksByUri[track.uri] ?: track
-                                }
-                            )
-                        }
-                    }
-
+            merge(
+                trackRepository.observeMediaChanges(),
+                settings.isScanModeInclusive.map { },
+                settings.scanMusicFolder.map { },
+                settings.extraScanFolders.map { },
+                settings.excludedScanFolders.map { },
+            )
+                .onStart { emit(Unit) }
+                .debounce(400L)
+                .collectLatest {
+                    syncLibraryTracks()
                 }
-                delay(5000L)
+        }
+    }
+
+    private suspend fun syncLibraryTracks() {
+        val tracks = trackRepository.getTracks()
+        val existing = _trackList.value
+
+        if (existing.size != tracks.size || existing.toHashSet() != tracks.toHashSet()) {
+            val sortedTracks = tracks.sortedBy(_trackSort.value, _trackSortOrder.value)
+            _trackList.update { sortedTracks }
+
+            val refreshedTracksByUri = sortedTracks.associateBy { it.uri }
+
+            if (_trackInfoSheetState.value.track != null) {
+                _trackInfoSheetState.update { state ->
+                    state.copy(
+                        track = state.track?.let { refreshedTracksByUri[it.uri] }
+                    )
+                }
+            }
+
+            // Editing metadata changes the track object but keeps the same
+            // URI. Only invalidate playback when the playing track actually
+            // disappeared from the library (e.g. the file was deleted or moved).
+            val stalePlaybackState = _playbackState.value
+            val currentTrackStillExists = stalePlaybackState.currentTrack
+                ?.let { refreshedTracksByUri.containsKey(it.uri) } == true
+
+            if (stalePlaybackState.currentTrack != null && !currentTrackStillExists) {
+                _playbackState.update {
+                    PlaybackState()
+                }
+
+                withContext(Dispatchers.Main) {
+                    player?.stop()
+                    player?.clearMediaItems()
+                }
+            } else {
+                _playbackState.update { state ->
+                    state.copy(
+                        playlist = state.playlist?.copy(
+                            trackList = state.playlist.trackList.map { track ->
+                                refreshedTracksByUri[track.uri] ?: track
+                            }
+                        ),
+                        currentTrack = state.currentTrack?.let { track ->
+                            refreshedTracksByUri[track.uri] ?: track
+                        },
+                        originalTrackList = state.originalTrackList?.map { track ->
+                            refreshedTracksByUri[track.uri] ?: track
+                        }
+                    )
+                }
             }
         }
+    }
+
+    init {
+        observeLibraryChanges()
 
         viewModelScope.launch {
-            while (player == null) delay(500L)
+            val currentPlayer = _playerFlow.filterNotNull().first()
 
             val playlist = savedPlayerState.playlist
             playlist?.let { playlist ->
-                val trackMediaItem = player?.currentMediaItem ?: savedPlayerState.track?.mediaItem
+                val trackMediaItem = currentPlayer.currentMediaItem ?: savedPlayerState.track?.mediaItem
                 val index = playlist.trackList.indexOfFirst { trackMediaItem == it.mediaItem }
                 val track = playlist.trackList.getOrNull(index)
 
-                if (player?.mediaItemCount == 0) {
-                    player?.addMediaItems(playlist.trackList.fastMap { it.mediaItem })
+                if (currentPlayer.mediaItemCount == 0) {
+                    currentPlayer.addMediaItems(playlist.trackList.fastMap { it.mediaItem })
                     if (index >= 0) {
-                        player?.seekTo(index, 0L)
+                        currentPlayer.seekTo(index, 0L)
                     }
                 }
 
@@ -360,13 +464,13 @@ class PlayerViewModel(
                         playlist = playlist,
                         currentTrack = track,
                         currentMediaItemIndex = index,
-                        isPlaying = player!!.isPlaying,
-                        playWhenReady = player!!.playWhenReady,
-                        position = player!!.currentPosition
+                        isPlaying = currentPlayer.isPlaying,
+                        playWhenReady = currentPlayer.playWhenReady,
+                        position = currentPlayer.currentPosition
                     )
                 }
 
-                if (player!!.isPlaying) {
+                if (currentPlayer.isPlaying) {
                     positionUpdateJob = startPositionUpdate()
                 }
             }
@@ -386,78 +490,12 @@ class PlayerViewModel(
                     originalTrackList = originalTrackList
                 )
             }
-
-            player?.addListener(
-                object : Player.Listener {
-                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                        _playbackState.update {
-                            it.copy(playWhenReady = playWhenReady)
-                        }
-                    }
-
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        _playbackState.update {
-                            it.copy(
-                                isPlaying = isPlaying
-                            )
-                        }
-
-                        // The preview and the main player must never play together.
-                        if (isPlaying) {
-                            previewPlayer.pause()
-                        }
-
-                        positionUpdateJob?.cancel()
-                        if (isPlaying) {
-                            positionUpdateJob = startPositionUpdate()
-                        }
-                    }
-
-                    override fun onMediaItemTransition(
-                        mediaItem: MediaItem?,
-                        reason: Int
-                    ) {
-                        if (isReorderingQueue) return
-
-                        val mediaItemUri = mediaItem?.localConfiguration?.uri
-                        _playbackState.update {
-                            it.copy(
-                                currentTrack = it.playlist?.trackList?.fastFirstOrNull { track ->
-                                    track.uri == mediaItemUri || track.mediaItem == mediaItem
-                                }.also { savedPlayerState.track = it },
-                                currentMediaItemIndex = player?.currentMediaItemIndex ?: -1,
-                                position = 0L
-                            )
-                        }
-
-                        if (_playbackState.value.isLyricsSheetExpanded) {
-                            loadLyrics()
-                        }
-
-                        positionUpdateJob?.cancel()
-                        positionUpdateJob = startPositionUpdate()
-                    }
-
-                    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                        if (isReorderingQueue) return
-
-                        val currentIndex = player?.currentMediaItemIndex ?: -1
-                        _playbackState.update { state ->
-                            state.copy(
-                                currentMediaItemIndex = currentIndex,
-                                currentTrack = state.playlist?.trackList?.firstOrNull {
-                                    it.mediaItem == player?.currentMediaItem
-                                } ?: state.currentTrack
-                            )
-                        }
-                    }
-                }
-            )
-
         }
 
         viewModelScope.launch {
-            while (_trackList.value.isEmpty() || player == null) delay(500)
+            combine(_trackList, _playerFlow) { tracks, currentPlayer ->
+                tracks.isNotEmpty() && currentPlayer != null
+            }.first { it }
 
             _pendingTrackUris.receiveAsFlow().collectLatest { uri ->
                 val path = "/storage" + Uri.decode(uri.toString().substringAfter("storage"))
@@ -2164,7 +2202,15 @@ class PlayerViewModel(
      * Returns next element after [index]. If next element index is out of bounds returns first element.
      * If index is negative returns `null`
      */
+    override fun onCleared() {
+        positionUpdateJob?.cancel()
+        player?.removeListener(playerListener)
+        player = null
+        super.onCleared()
+    }
+
     private fun <T> List<T>.nextAfterOrNull(index: Int): T? {
+        if (isEmpty()) return null
         return getOrNull((index + 1) % size)
     }
 

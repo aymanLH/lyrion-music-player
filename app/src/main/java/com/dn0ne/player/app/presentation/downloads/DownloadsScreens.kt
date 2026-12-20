@@ -65,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import android.util.Log
+import com.dn0ne.player.BuildConfig
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -338,7 +339,9 @@ fun DownloadHistoryScreen(
             return
         }
         val availability = viewModel.checkFileAvailability(entry)
-        Log.d("YT_DEBUG", "History tap uri=${entry.mediaStoreUri} availability=$availability")
+        if (BuildConfig.DEBUG) {
+            Log.d("YT_DEBUG", "History tap uri=${entry.mediaStoreUri} availability=$availability")
+        }
         when (availability) {
             HistoryFileAvailability.DELETED -> entryIssue = HistoryEntryIssue(entry, HistoryIssueKind.DELETED)
             HistoryFileAvailability.UNKNOWN -> entryIssue = HistoryEntryIssue(entry, HistoryIssueKind.UNKNOWN)

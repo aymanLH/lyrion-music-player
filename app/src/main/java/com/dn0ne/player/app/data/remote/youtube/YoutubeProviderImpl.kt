@@ -2,6 +2,7 @@ package com.dn0ne.player.app.data.remote.youtube
 
 import android.net.Uri
 import android.util.Log
+import com.dn0ne.player.BuildConfig
 import com.dn0ne.player.app.data.download.DownloadErrorClassifier
 import com.dn0ne.player.app.data.download.DownloadRateLimitedException
 import com.dn0ne.player.app.data.download.YtDlpEngine
@@ -30,15 +31,14 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 class YoutubeProviderImpl(
     private val engine: YtDlpEngine,
     httpClient: HttpClient,
-) : YoutubeProvider {
-    init {
-        NewPipeRuntime.initialize(httpClient)
-    }
-
-    private val json = Json {
+    private val json: Json = Json {
         ignoreUnknownKeys = true
         isLenient = true
         coerceInputValues = true
+    },
+) : YoutubeProvider {
+    init {
+        NewPipeRuntime.initialize(httpClient)
     }
 
     private val cacheMutex = Mutex()
@@ -224,41 +224,20 @@ class YoutubeProviderImpl(
 
         withRateLimitGuard {
             runCatchingCancellable {
-                val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$videoId").apply {
-                    addOption(
-                        "-f",
-                        "bestaudio[ext=m4a][protocol^=http][protocol!*=dash]/" +
-                                "bestaudio[protocol^=http][protocol!*=dash]/bestaudio",
-                    )
-                    addOption("--print", "YT_DEBUG_FORMAT\t%(protocol)s\t%(ext)s")
-                    addOption("-g")
-                    addOption("--no-playlist")
-                    addOption("-R", "1")
-                    addOption("--socket-timeout", "5")
+                val stream = try {
+                    resolveAudioStreamWithNewPipe(videoId)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (fastFailure: Exception) {
+                    if (BuildConfig.DEBUG) {
+                        Log.w(
+                            TAG,
+                            "Fast stream resolve failed; using yt-dlp fallback: ${fastFailure.message ?: fastFailure::class.java.simpleName}",
+                            fastFailure,
+                        )
+                    }
+                    resolveAudioStreamWithYtDlp(videoId)
                 }
-
-                val response = engine.execute(request)
-                val url = response.out
-                    .lineSequence()
-                    .map { it.trim() }
-                    .firstOrNull { it.startsWith("http") }
-                    ?: error("yt-dlp did not return an audio stream URL")
-
-                val formatFields = response.out.lineSequence()
-                    .map { it.trim() }
-                    .firstOrNull { it.startsWith(PREVIEW_FORMAT_PREFIX) }
-                    ?.removePrefix(PREVIEW_FORMAT_PREFIX)
-                    ?.split('\t')
-                val protocol = formatFields?.getOrNull(0)?.takeIf { it.isNotBlank() }
-                val extension = formatFields?.getOrNull(1)?.takeIf { it.isNotBlank() }
-
-                val stream = AudioStream(
-                    videoId = videoId,
-                    url = url,
-                    timestamp = System.currentTimeMillis(),
-                    protocol = protocol,
-                    extension = extension,
-                )
                 logPreviewFormat(stream)
 
                 streamCacheMutex.withLock {
@@ -270,6 +249,68 @@ class YoutubeProviderImpl(
                 stream
             }
         }
+    }
+
+    private fun resolveAudioStreamWithNewPipe(videoId: String): AudioStream {
+        val extractor = ServiceList.YouTube
+            .getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+        extractor.fetchPage()
+        val audioStreams = extractor.audioStreams
+        val preferred = audioStreams
+            .filter { !it.content.isNullOrBlank() && it.content.startsWith("http") }
+            .sortedWith(
+                compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> {
+                    it.format?.suffix.equals("m4a", ignoreCase = true)
+                }.thenByDescending { it.averageBitrate }
+            )
+            .firstOrNull()
+            ?: error("NewPipe returned no audio streams for $videoId")
+
+        return AudioStream(
+            videoId = videoId,
+            url = preferred.content,
+            timestamp = System.currentTimeMillis(),
+            protocol = "https",
+            extension = preferred.format?.suffix,
+        )
+    }
+
+    private suspend fun resolveAudioStreamWithYtDlp(videoId: String): AudioStream {
+        val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$videoId").apply {
+            addOption(
+                "-f",
+                "bestaudio[ext=m4a][protocol^=http][protocol!*=dash]/" +
+                        "bestaudio[protocol^=http][protocol!*=dash]/bestaudio",
+            )
+            addOption("--print", "YT_DEBUG_FORMAT\t%(protocol)s\t%(ext)s")
+            addOption("-g")
+            addOption("--no-playlist")
+            addOption("-R", "1")
+            addOption("--socket-timeout", "5")
+        }
+
+        val response = engine.execute(request)
+        val url = response.out
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("http") }
+            ?: error("yt-dlp did not return an audio stream URL")
+
+        val formatFields = response.out.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith(PREVIEW_FORMAT_PREFIX) }
+            ?.removePrefix(PREVIEW_FORMAT_PREFIX)
+            ?.split('\t')
+        val protocol = formatFields?.getOrNull(0)?.takeIf { it.isNotBlank() }
+        val extension = formatFields?.getOrNull(1)?.takeIf { it.isNotBlank() }
+
+        return AudioStream(
+            videoId = videoId,
+            url = url,
+            timestamp = System.currentTimeMillis(),
+            protocol = protocol,
+            extension = extension,
+        )
     }
 
     /**
@@ -303,10 +344,12 @@ class YoutubeProviderImpl(
     )
 
     private fun logPreviewFormat(stream: AudioStream) {
-        Log.d(
-            TAG,
-            "Preview format selected: videoId=${stream.videoId} protocol=${stream.protocol ?: "unknown"} ext=${stream.extension ?: "unknown"}",
-        )
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "Preview format selected: videoId=${stream.videoId} protocol=${stream.protocol ?: "unknown"} ext=${stream.extension ?: "unknown"}",
+            )
+        }
     }
 
     private companion object {

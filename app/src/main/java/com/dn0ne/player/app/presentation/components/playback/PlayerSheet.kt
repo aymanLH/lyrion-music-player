@@ -92,6 +92,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
 import android.util.Log
+import com.dn0ne.player.BuildConfig
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import kotlinx.coroutines.flow.collect
@@ -265,9 +266,13 @@ fun PlayerSheet(
     ) { state ->
         DisposableEffect(state) {
             val layout = if (state) "expanded" else "compact"
-            Log.d("YT_DEBUG", "PlayerSheet layout enter=$layout currentIndex=${playbackState.currentMediaItemIndex}")
+            if (BuildConfig.DEBUG) {
+                Log.d("YT_DEBUG", "PlayerSheet layout enter=$layout currentIndex=${playbackState.currentMediaItemIndex}")
+            }
             onDispose {
-                Log.d("YT_DEBUG", "PlayerSheet layout exit=$layout")
+                if (BuildConfig.DEBUG) {
+                    Log.d("YT_DEBUG", "PlayerSheet layout exit=$layout")
+                }
             }
         }
         when (state) {
@@ -1157,12 +1162,20 @@ private fun PlayerCoverPager(
 
     DisposableEffect(pagerState) {
         val instance = System.identityHashCode(pagerState)
-        Log.d("YT_DEBUG", "CoverPager mounted instance=$instance page=${pagerState.settledPage} target=$targetIndex count=${queue.size}")
-        onDispose { Log.d("YT_DEBUG", "CoverPager disposed instance=$instance page=${pagerState.settledPage}") }
+        if (BuildConfig.DEBUG) {
+            Log.d("YT_DEBUG", "CoverPager mounted instance=$instance page=${pagerState.settledPage} target=$targetIndex count=${queue.size}")
+        }
+        onDispose {
+            if (BuildConfig.DEBUG) {
+                Log.d("YT_DEBUG", "CoverPager disposed instance=$instance page=${pagerState.settledPage}")
+            }
+        }
     }
 
     LaunchedEffect(queueSignature, playbackState.shuffleEnabled, playbackState.repeatMode) {
-        Log.d("YT_DEBUG", "CoverPager queue/mode changed shuffle=${playbackState.shuffleEnabled} repeat=${playbackState.repeatMode} target=$targetIndex page=${pagerState.settledPage} keys=$queueSignature")
+        if (BuildConfig.DEBUG) {
+            Log.d("YT_DEBUG", "CoverPager queue/mode changed shuffle=${playbackState.shuffleEnabled} repeat=${playbackState.repeatMode} target=$targetIndex page=${pagerState.settledPage} keys=$queueSignature")
+        }
     }
 
     LaunchedEffect(pagerState) {
@@ -1172,13 +1185,19 @@ private fun PlayerCoverPager(
                     userDragActive = true
                     userDragSettlePending = true
                     dragQueueSignature = latestQueueSignature
-                    Log.d("YT_DEBUG", "CoverPager drag start page=${pagerState.currentPage} queue=$queueSignature")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("YT_DEBUG", "CoverPager drag start page=${pagerState.currentPage} queue=$queueSignature")
+                    }
                 }
                 is DragInteraction.Stop -> {
-                    Log.d("YT_DEBUG", "CoverPager drag stop page=${pagerState.currentPage} (waiting for settle)")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("YT_DEBUG", "CoverPager drag stop page=${pagerState.currentPage} (waiting for settle)")
+                    }
                 }
                 is DragInteraction.Cancel -> {
-                    Log.d("YT_DEBUG", "CoverPager drag cancel page=${pagerState.currentPage} (waiting for settle)")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("YT_DEBUG", "CoverPager drag cancel page=${pagerState.currentPage} (waiting for settle)")
+                    }
                 }
             }
         }
@@ -1207,9 +1226,11 @@ private fun PlayerCoverPager(
                     latestPageToQueueIndex[settled] != latestCurrentQueueIndex
                 ) {
                     pendingUserTarget = latestQueueSignature to settled
-                    Log.d("YT_DEBUG", "CoverPager user settle page=$settled track=${latestPagerQueue[settled].uri} queue=$latestQueueSignature")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("YT_DEBUG", "CoverPager user settle page=$settled track=${latestPagerQueue[settled].uri} queue=$latestQueueSignature")
+                    }
                     callback(latestPageToQueueIndex[settled])
-                } else {
+                } else if (BuildConfig.DEBUG) {
                     Log.d("YT_DEBUG", "CoverPager user settle ignored page=$settled current=$latestCurrentQueueIndex queueChanged=${dragSignature != latestQueueSignature}")
                 }
             }
@@ -1227,7 +1248,9 @@ private fun PlayerCoverPager(
         val from = pagerState.settledPage
         val trackId = pagerQueue[targetIndex].uri
         if (kotlin.math.abs(targetIndex - from) == 1) {
-            Log.d("YT_DEBUG", "CoverPager external adjacent from=$from to=$targetIndex track=$trackId")
+            if (BuildConfig.DEBUG) {
+                Log.d("YT_DEBUG", "CoverPager external adjacent from=$from to=$targetIndex track=$trackId")
+            }
             pagerState.animateScrollToPage(
                 targetIndex,
                 animationSpec = spring(
@@ -1236,7 +1259,9 @@ private fun PlayerCoverPager(
                 )
             )
         } else {
-            Log.d("YT_DEBUG", "CoverPager external jump from=$from to=$targetIndex track=$trackId")
+            if (BuildConfig.DEBUG) {
+                Log.d("YT_DEBUG", "CoverPager external jump from=$from to=$targetIndex track=$trackId")
+            }
             pagerState.scrollToPage(targetIndex)
         }
     }
