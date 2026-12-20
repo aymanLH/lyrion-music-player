@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +49,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.layout.onSizeChanged
@@ -617,12 +620,18 @@ fun ExpandedPlayer(
                     )
             ) {
                 val context = LocalContext.current
-                val coverTopOffset = 44.dp
+                val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val coverTopOffset = (statusBarTop - 4.dp).coerceAtLeast(0.dp)
                 val coverHeight = maxWidth * 1.06f
                 val seamHeight = coverTopOffset + coverHeight * 0.90f
                 val currentTrack by remember {
                     derivedStateOf { playbackState.currentTrack!! }
                 }
+                val topLum = resolvedArtworkBackdrop?.topLuminance ?: 0f
+                val topBrightFactor = ((topLum - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                val topScrimPeak = if (isDarkBackdrop) 0.36f + topBrightFactor * 0.36f else 0.36f
+                val topScrimMid = if (isDarkBackdrop) 0.20f + topBrightFactor * 0.34f else 0.20f
+                val topScrimHeight = (128f + topBrightFactor * 36f).dp
 
                 // 1. BitChord's seam-anchored mesh backdrop filling the entire player.
                 ArtworkMeshBackdrop(
@@ -630,11 +639,12 @@ fun ExpandedPlayer(
                     isDarkTheme = isDarkBackdrop,
                     seam = { seamHeight },
                     fallback = MaterialTheme.colorScheme.surface,
+                    overallLuminance = resolvedArtworkBackdrop?.overallLuminance ?: 0f,
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 2. Full-bleed edge-to-edge album cover lowered slightly below the status bar
-                // and expanded just slightly so all sides remain visible and fade seamlessly.
+                // 2. Full-bleed edge-to-edge album cover aligned cleanly with the top bar
+                // buttons and expanded just slightly so all sides remain visible and fade seamlessly.
                 PlayerCoverPager(
                     playbackState = playbackState,
                     onCoverArtLoaded = onCoverArtLoaded,
@@ -645,18 +655,19 @@ fun ExpandedPlayer(
                         .padding(top = coverTopOffset)
                         .height(coverHeight)
                         .align(Alignment.TopCenter)
-                        .artworkBottomFade(fraction = 0.40f, topFraction = 0.16f),
+                        .artworkBottomFade(fraction = 0.40f, topFraction = 0.05f),
                 )
 
-                // Soft subtle top gradient so the existing top buttons remain crisp on bright covers.
+                // Adaptive top gradient so the top buttons stay crisp even on bright/whitish covers.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
+                        .height(topScrimHeight)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                0f to (if (isDarkBackdrop) Color.Black else Color.White).copy(alpha = 0.40f),
+                                0f to (if (isDarkBackdrop) Color.Black else Color.White).copy(alpha = topScrimPeak),
+                                0.58f to (if (isDarkBackdrop) Color.Black else Color.White).copy(alpha = topScrimMid),
                                 1f to Color.Transparent,
                             )
                         )
@@ -740,7 +751,8 @@ fun ExpandedPlayer(
                             onGoToArtistClick = onGoToArtistClick,
                             onSleepTimerClick = {
                                 showSleepTimerSheet = true
-                            }
+                            },
+                            iconTint = topBarIconTint,
                         )
                     }
                 }
@@ -911,7 +923,8 @@ fun ExpandedPlayer(
                             onGoToArtistClick = onGoToArtistClick,
                             onSleepTimerClick = {
                                 showSleepTimerSheet = true
-                            }
+                            },
+                            iconTint = topBarIconTint,
                         )
                     }
                 }

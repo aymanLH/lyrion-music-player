@@ -58,6 +58,10 @@ import com.dn0ne.player.app.presentation.ScrollToTopAndLocateButtons
 import com.dn0ne.player.app.domain.track.Playlist
 import com.dn0ne.player.app.domain.track.Track
 import com.dn0ne.player.app.domain.track.filterTracks
+import com.dn0ne.player.app.presentation.components.FullArtworkBlurBackdrop
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
+import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
+import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
 import com.dn0ne.player.app.presentation.components.TrackListFadeInSpec
 import com.dn0ne.player.app.presentation.components.TrackListFadeOutSpec
 import com.dn0ne.player.app.presentation.components.TrackListPlacementSpec
@@ -77,7 +81,19 @@ fun Queue(
     onTrackClick: (Track, Playlist) -> Unit,
     onBackClick: () -> Unit,
 ) {
-    Box {
+    val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
+    val resolvedArtworkBackdrop = LocalResolvedArtworkBackdrop.current
+    val isDarkBackdrop = LocalArtworkBackdropDarkTheme.current
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (useAlbumCoverBackdrop) {
+            FullArtworkBlurBackdrop(
+                image = resolvedArtworkBackdrop?.fullBlur,
+                isDarkTheme = isDarkBackdrop,
+                fallbackColor = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         val context = LocalContext.current
         val view = LocalView.current
 
@@ -243,7 +259,10 @@ fun Queue(
             contentHorizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
-                .background(color = MaterialTheme.colorScheme.background)
+                .then(
+                    if (useAlbumCoverBackdrop) Modifier
+                    else Modifier.background(color = MaterialTheme.colorScheme.background)
+                )
                 .safeDrawingPadding()
         ) {
             itemsIndexed(

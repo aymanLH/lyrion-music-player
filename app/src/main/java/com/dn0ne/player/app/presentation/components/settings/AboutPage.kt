@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.dn0ne.player.R
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
 import com.dn0ne.player.app.presentation.components.topbar.ColumnWithCollapsibleTopBar
 import com.dn0ne.player.core.presentation.AppDetails
 import com.dn0ne.player.ui.theme.lyrionBranded
@@ -48,7 +49,12 @@ fun AboutPage(
         mutableFloatStateOf(0f)
     }
 
-    val aboutColorScheme = MaterialTheme.colorScheme.lyrionBranded()
+    val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
+    val aboutColorScheme = if (useAlbumCoverBackdrop) {
+        MaterialTheme.colorScheme
+    } else {
+        MaterialTheme.colorScheme.lyrionBranded()
+    }
 
     MaterialTheme(colorScheme = aboutColorScheme) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -87,7 +93,10 @@ fun AboutPage(
                 contentVerticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = modifier
                     .fillMaxSize()
-                    .background(lyrionPurple)
+                    .then(
+                        if (useAlbumCoverBackdrop) Modifier
+                        else Modifier.background(lyrionPurple)
+                    )
                     .safeDrawingPadding()
             ) {
                 AppDetails(

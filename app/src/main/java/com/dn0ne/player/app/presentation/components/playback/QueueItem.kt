@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dn0ne.player.R
@@ -45,7 +46,10 @@ fun QueueItem(
                 onClick()
             }
             .background(
-                color = if (isCurrent) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent
+                color = if (isCurrent) {
+                    Color.White.copy(alpha = 0.14f)
+                        .compositeOver(MaterialTheme.colorScheme.background)
+                } else Color.Transparent
             )
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,

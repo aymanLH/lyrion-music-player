@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dn0ne.player.R
@@ -240,6 +241,7 @@ fun TrackMenuButton(
     onSleepTimerClick: (() -> Unit)? = null,
     onRemoveFromPlaylistClick: (() -> Unit)? = null,
     onDeleteTrackClick: (() -> Unit)? = null,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Box {
         var isMenuExpanded by remember {
@@ -255,7 +257,7 @@ fun TrackMenuButton(
             Icon(
                 imageVector = Icons.Rounded.MoreVert,
                 contentDescription = context.resources.getString(R.string.track_menu_button),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = iconTint
             )
         }
 

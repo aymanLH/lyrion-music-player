@@ -56,6 +56,8 @@ data class ResolvedArtworkBackdrop(
     val uri: String,
     val mesh: ArtworkMesh,
     val fullBlur: ImageBitmap,
+    val topLuminance: Float = 0f,
+    val overallLuminance: Float = 0f,
 )
 
 val LocalAlbumCoverBackdropActive = compositionLocalOf { false }
@@ -72,13 +74,14 @@ private const val MESH_VIBRANCE = 1.12f
 private const val MESH_FLOOR = 0.045f
 
 private const val FULL_BLUR_SOURCE_PX = 128
-private const val FULL_BLUR_PASSES = 3
+private const val FULL_BLUR_PASSES = 2
 private const val FADE_CURVE_STOPS = 12
 
 private val FallbackBackdrop = Color(0xFF121212)
 
 private val meshCache = LruCache<String, ArtworkMesh>(48)
 private val fullBlurCache = LruCache<String, ImageBitmap>(16)
+private val luminanceCache = LruCache<String, Pair<Float, Float>>(48)
 
 /**
  * Resolves both BitChord's [ArtworkMesh] (for the main player screen) and
@@ -95,11 +98,14 @@ suspend fun resolveArtworkBackdrop(
         if (uri.isBlank() || !seen.add(uri)) continue
         val cachedMesh = meshCache.get(uri)
         val cachedBlur = fullBlurCache.get(uri)
-        if (cachedMesh != null && cachedBlur != null) {
+        val cachedLum = luminanceCache.get(uri)
+        if (cachedMesh != null && cachedBlur != null && cachedLum != null) {
             return@withContext ResolvedArtworkBackdrop(
                 uri = uri,
                 mesh = cachedMesh,
                 fullBlur = cachedBlur,
+                topLuminance = cachedLum.first,
+                overallLuminance = cachedLum.second,
             )
         }
 
@@ -119,14 +125,22 @@ suspend fun resolveArtworkBackdrop(
         val computed = withContext(Dispatchers.Default) {
             val mesh = cachedMesh ?: meshOf(bitmap, uri.hashCode())
             val fullBlur = cachedBlur ?: fullBlurOf(bitmap)
+            val lum = cachedLum ?: measureLuminance(bitmap)
             if (mesh != null && fullBlur != null) {
-                ResolvedArtworkBackdrop(uri = uri, mesh = mesh, fullBlur = fullBlur)
+                ResolvedArtworkBackdrop(
+                    uri = uri,
+                    mesh = mesh,
+                    fullBlur = fullBlur,
+                    topLuminance = lum.first,
+                    overallLuminance = lum.second,
+                )
             } else null
         }
 
         if (computed != null) {
             meshCache.put(uri, computed.mesh)
             fullBlurCache.put(uri, computed.fullBlur)
+            luminanceCache.put(uri, computed.topLuminance to computed.overallLuminance)
             return@withContext computed
         }
     }
@@ -145,6 +159,7 @@ fun ArtworkMeshBackdrop(
     seam: () -> Dp,
     modifier: Modifier = Modifier,
     fallback: Color = FallbackBackdrop,
+    overallLuminance: Float = LocalResolvedArtworkBackdrop.current?.overallLuminance ?: 0f,
 ) {
     var shown by remember { mutableStateOf(mesh) }
     var incoming by remember { mutableStateOf<ArtworkMesh?>(null) }
@@ -166,12 +181,18 @@ fun ArtworkMeshBackdrop(
         incoming = null
     }
 
-    val scrimBrush = remember(isDarkTheme) {
+    val extraDarken = remember(isDarkTheme, overallLuminance) {
+        if (isDarkTheme) {
+            ((overallLuminance - 0.42f) / 0.58f).coerceIn(0f, 1f) * 0.28f
+        } else 0f
+    }
+
+    val scrimBrush = remember(isDarkTheme, extraDarken) {
         if (isDarkTheme) {
             Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.08f),
-                0.6f to Color.Black.copy(alpha = 0.22f),
-                1f to Color.Black.copy(alpha = 0.36f),
+                0f to Color.Black.copy(alpha = (0.08f + extraDarken).coerceAtMost(0.65f)),
+                0.6f to Color.Black.copy(alpha = (0.22f + extraDarken).coerceAtMost(0.70f)),
+                1f to Color.Black.copy(alpha = (0.36f + extraDarken).coerceAtMost(0.76f)),
             )
         } else {
             Brush.verticalGradient(
@@ -232,19 +253,25 @@ fun FullArtworkBlurBackdrop(
     isDarkTheme: Boolean,
     fallbackColor: Color,
     modifier: Modifier = Modifier,
+    overallLuminance: Float = LocalResolvedArtworkBackdrop.current?.overallLuminance ?: 0f,
 ) {
-    val scrimBrush = remember(isDarkTheme) {
+    val extraDarken = remember(isDarkTheme, overallLuminance) {
+        if (isDarkTheme) {
+            ((overallLuminance - 0.42f) / 0.58f).coerceIn(0f, 1f) * 0.28f
+        } else 0f
+    }
+    val scrimBrush = remember(isDarkTheme, extraDarken) {
         if (isDarkTheme) {
             Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.38f),
-                0.55f to Color.Black.copy(alpha = 0.50f),
-                1f to Color.Black.copy(alpha = 0.66f),
+                0f to Color.Black.copy(alpha = (0.18f + extraDarken).coerceAtMost(0.68f)),
+                0.55f to Color.Black.copy(alpha = (0.26f + extraDarken).coerceAtMost(0.72f)),
+                1f to Color.Black.copy(alpha = (0.38f + extraDarken).coerceAtMost(0.78f)),
             )
         } else {
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.58f),
-                0.55f to Color.White.copy(alpha = 0.68f),
-                1f to Color.White.copy(alpha = 0.78f),
+                0f to Color.White.copy(alpha = 0.28f),
+                0.55f to Color.White.copy(alpha = 0.38f),
+                1f to Color.White.copy(alpha = 0.48f),
             )
         }
     }
@@ -317,6 +344,43 @@ private fun smootherStep(t: Float): Float {
     return x * x * x * (x * (x * 6f - 15f) + 10f)
 }
 
+private fun measureLuminance(source: Bitmap): Pair<Float, Float> {
+    val width = source.width
+    val height = source.height
+    if (width < 1 || height < 1) return 0f to 0f
+    val line = IntArray(width)
+    val topEndY = (height * 0.28f).roundToInt().coerceIn(1, height)
+    var topSum = 0.0
+    var topCount = 0
+    var totalSum = 0.0
+    var totalCount = 0
+    val stepY = (height / 48).coerceAtLeast(1)
+    val stepX = (width / 48).coerceAtLeast(1)
+    var y = 0
+    while (y < height) {
+        source.getPixels(line, 0, width, 0, y, width, 1)
+        var x = 0
+        while (x < width) {
+            val p = line[x]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+            totalSum += lum
+            totalCount++
+            if (y < topEndY) {
+                topSum += lum
+                topCount++
+            }
+            x += stepX
+        }
+        y += stepY
+    }
+    val topLum = if (topCount > 0) (topSum / topCount).toFloat() else 0f
+    val overallLum = if (totalCount > 0) (totalSum / totalCount).toFloat() else 0f
+    return topLum.coerceIn(0f, 1f) to overallLum.coerceIn(0f, 1f)
+}
+
 private fun fullBlurOf(source: Bitmap): ImageBitmap? {
     val width = source.width
     val height = source.height
@@ -324,10 +388,13 @@ private fun fullBlurOf(source: Bitmap): ImageBitmap? {
     val pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
     val scratch = IntArray(pixels.size)
-    val radius = (minOf(width, height) / 12).coerceAtLeast(2)
+    val radius = (minOf(width, height) / 16).coerceAtLeast(2)
     repeat(FULL_BLUR_PASSES) {
         boxBlurPass(pixels, scratch, width, height, radius, horizontal = true)
         boxBlurPass(scratch, pixels, width, height, radius, horizontal = false)
+    }
+    for (i in pixels.indices) {
+        pixels[i] = pixels[i].lifted()
     }
     return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }

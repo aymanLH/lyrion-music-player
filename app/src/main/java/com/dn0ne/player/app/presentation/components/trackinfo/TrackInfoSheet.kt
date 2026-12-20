@@ -53,6 +53,10 @@ import com.dn0ne.player.R
 import com.dn0ne.player.app.domain.metadata.Metadata
 import com.dn0ne.player.app.domain.metadata.MetadataSearchResult
 import com.dn0ne.player.app.presentation.components.CoverArt
+import com.dn0ne.player.app.presentation.components.FullArtworkBlurBackdrop
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
+import com.dn0ne.player.app.presentation.components.LocalArtworkBackdropDarkTheme
+import com.dn0ne.player.app.presentation.components.LocalResolvedArtworkBackdrop
 import com.dn0ne.player.app.presentation.components.topbar.ColumnWithCollapsibleTopBar
 import java.util.Date
 import kotlin.math.roundToInt
@@ -85,14 +89,29 @@ fun TrackInfoSheet(
         exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + slideOutVertically(
             targetOffsetY = { it / 10 }),
     ) {
+        val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
+        val resolvedArtworkBackdrop = LocalResolvedArtworkBackdrop.current
+        val isDarkBackdrop = LocalArtworkBackdropDarkTheme.current
+
         Box(
             modifier = modifier
-                .background(color = MaterialTheme.colorScheme.surface)
+                .then(
+                    if (useAlbumCoverBackdrop) Modifier
+                    else Modifier.background(color = MaterialTheme.colorScheme.surface)
+                )
                 .clickable(
                     enabled = false,
                     onClick = {}
                 )
         ) {
+            if (useAlbumCoverBackdrop) {
+                FullArtworkBlurBackdrop(
+                    image = resolvedArtworkBackdrop?.fullBlur,
+                    isDarkTheme = isDarkBackdrop,
+                    fallbackColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             val navController = rememberNavController()
             NavHost(
                 navController = navController,

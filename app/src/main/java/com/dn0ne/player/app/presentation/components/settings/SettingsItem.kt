@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
+import com.dn0ne.player.app.presentation.components.LocalAlbumCoverBackdropActive
 
 data class SettingsItem(
     val title: String,
@@ -33,9 +34,16 @@ fun SettingsItem(
     item: SettingsItem,
     modifier: Modifier = Modifier
 ) {
+    val useAlbumCoverBackdrop = LocalAlbumCoverBackdropActive.current
     Row(
         modifier = modifier
-            .background(color = MaterialTheme.colorScheme.surfaceContainer)
+            .background(
+                color = if (useAlbumCoverBackdrop) {
+                    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                }
+            )
             .clickable {
                 item.onClick()
             }
