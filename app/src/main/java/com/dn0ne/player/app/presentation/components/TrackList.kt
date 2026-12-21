@@ -143,19 +143,14 @@ private fun Modifier.trackInsertAnimation(isNew: Boolean): Modifier = composed {
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 580,
+                durationMillis = 420,
                 easing = TrackSlideEaseOut
             )
         )
     }
 
     graphicsLayer {
-        val value = progress.value
-        alpha = (value * 1.15f).coerceIn(0f, 1f)
-        translationX = -(1f - value) * 64.dp.toPx()
-        val scale = 0.94f + 0.06f * value
-        scaleX = scale
-        scaleY = scale
+        translationX = -(1f - progress.value) * 48.dp.toPx()
     }
 }
 
@@ -200,7 +195,9 @@ fun LazyListScope.trackList(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .animateItem(
-                    fadeInSpec = if (isNew) null else TrackListFadeInSpec,
+                    // The new row has its own slide animation below. Fading every newly
+                    // composed item makes a library refresh look like the whole list blinks.
+                    fadeInSpec = null,
                     placementSpec = TrackListPlacementSpec,
                     fadeOutSpec = TrackListFadeOutSpec,
                 )
@@ -251,7 +248,7 @@ fun LazyGridScope.trackList(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateItem(
-                    fadeInSpec = if (isNew) null else TrackListFadeInSpec,
+                    fadeInSpec = null,
                     placementSpec = TrackListPlacementSpec,
                     fadeOutSpec = TrackListFadeOutSpec,
                 )

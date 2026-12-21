@@ -548,7 +548,12 @@ fun BottomPlayer(
                 IconButton(
                     onClick = if (isPlaying) onPauseClick else onPlayClick,
                     interactionSource = transportSource,
-                    modifier = Modifier.pressScale(transportSource),
+                    modifier = Modifier.pressScale(
+                        transportSource,
+                        pressedScale = 0.86f,
+                        dampingRatio = 0.54f,
+                        stiffness = 720f,
+                    ),
                 ) {
                     AnimatedPlayPauseIcon(isPlaying, MaterialTheme.colorScheme.onSurface)
                 }
@@ -557,7 +562,12 @@ fun BottomPlayer(
                 IconButton(
                     onClick = onSeekToNextClick,
                     interactionSource = nextSource,
-                    modifier = Modifier.pressScale(nextSource),
+                    modifier = Modifier.pressScale(
+                        nextSource,
+                        pressedScale = 0.90f,
+                        dampingRatio = 0.58f,
+                        stiffness = 620f,
+                    ),
                 ) {
                     val layoutDirection = LocalLayoutDirection.current
                     val isRtl = layoutDirection == LayoutDirection.Rtl
@@ -1640,7 +1650,12 @@ fun PlaybackControl(
             IconButton(
                 onClick = onSeekToPreviousClick,
                 interactionSource = previousSource,
-                modifier = Modifier.pressScale(previousSource).size(48.dp)
+                modifier = Modifier.pressScale(
+                    previousSource,
+                    pressedScale = 0.90f,
+                    dampingRatio = 0.58f,
+                    stiffness = 620f,
+                ).size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
@@ -1660,7 +1675,12 @@ fun PlaybackControl(
             IconButton(
                 onClick = if (isPlaying) onPauseClick else onPlayClick,
                 interactionSource = playPauseSource,
-                modifier = Modifier.pressScale(playPauseSource).size(60.dp)
+                modifier = Modifier.pressScale(
+                    playPauseSource,
+                    pressedScale = 0.86f,
+                    dampingRatio = 0.54f,
+                    stiffness = 720f,
+                ).size(60.dp)
             ) {
                 AnimatedPlayPauseIcon(isPlaying, MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1668,7 +1688,12 @@ fun PlaybackControl(
             IconButton(
                 onClick = onSeekToNextClick,
                 interactionSource = nextSource,
-                modifier = Modifier.pressScale(nextSource).size(48.dp)
+                modifier = Modifier.pressScale(
+                    nextSource,
+                    pressedScale = 0.90f,
+                    dampingRatio = 0.58f,
+                    stiffness = 620f,
+                ).size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,

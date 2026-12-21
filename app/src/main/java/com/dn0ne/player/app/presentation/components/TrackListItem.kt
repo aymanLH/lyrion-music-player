@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,20 +71,27 @@ fun TrackListItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
 
-            if (isCurrent) {
-                PlaybackActivityIndicator(
-                    isPlaying = LocalTrackPlaybackIsPlaying.current,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-
-            CoverArt(
-                uri = track.coverArtUri,
+            Box(
                 modifier = Modifier
                     .size(60.dp)
-                    .clip(ShapeDefaults.Small)
-            )
+                    .clip(ShapeDefaults.Small),
+                contentAlignment = Alignment.Center,
+            ) {
+                CoverArt(
+                    uri = track.coverArtUri,
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(ShapeDefaults.Small)
+                )
+
+                if (isCurrent) {
+                    PlaybackActivityIndicator(
+                        isPlaying = LocalTrackPlaybackIsPlaying.current,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.width(16.dp))
 

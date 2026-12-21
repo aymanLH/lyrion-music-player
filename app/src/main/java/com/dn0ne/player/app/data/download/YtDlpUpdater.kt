@@ -6,19 +6,21 @@ import android.net.NetworkCapabilities
 import com.dn0ne.player.app.domain.download.YtDlpUpdateChannel
 import com.dn0ne.player.core.data.Settings
 import com.yausername.youtubedl_android.YoutubeDL
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * Port of Seal's `UpdateUtil.updateYtDlp`.
  *
- * Automatic updates are gated by:
- *  - the auto-update setting (or an empty stored version),
- *  - the download queue being idle,
- *  - the active network not being metered,
- *  - the configured interval having elapsed.
+ * Routine checks run at app start and before queued work, use the configured interval,
+ * and avoid metered networks. An installed version older than yt-dlp's 90-day warning
+ * threshold is refreshed before work starts even on a metered network.
  *
- * The gate runs from an app-start job, never from a composable.
+ * The updater is shared by app startup, queue scheduling, and the manual settings action.
  */
 class YtDlpUpdater(
     context: Context,
@@ -26,47 +28,72 @@ class YtDlpUpdater(
     private val settings: Settings,
 ) {
     private val appContext = context.applicationContext
+    private val updateMutex = Mutex()
 
     suspend fun autoUpdateIfNeeded(
         isDownloaderIdle: () -> Boolean = { true },
     ): YtDlpUpdateResult = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val intervalMs = settings.ytDlpUpdateIntervalDays.value
-            .coerceAtLeast(1)
-            .toLong() * DAY_MILLIS
-        val isDue = settings.ytDlpLastUpdate <= 0L ||
-                now - settings.ytDlpLastUpdate >= intervalMs
-        val isEnabled = settings.ytDlpAutoUpdate.value || settings.ytDlpVersion.isBlank()
+        updateMutex.withLock {
+            val now = System.currentTimeMillis()
+            val installedVersion = try {
+                engine.version().orEmpty()
+            } catch (throwable: Throwable) {
+                return@withLock YtDlpUpdateResult.Failed(
+                    throwable.message ?: throwable::class.java.simpleName
+                )
+            }
+            if (installedVersion.isNotBlank() && settings.ytDlpVersion != installedVersion) {
+                settings.ytDlpVersion = installedVersion
+            }
 
-        if (!isEnabled) return@withContext YtDlpUpdateResult.Skipped
-        if (!isDue) return@withContext YtDlpUpdateResult.Skipped
-        if (!isDownloaderIdle()) return@withContext YtDlpUpdateResult.Skipped
-        if (isActiveNetworkMetered()) return@withContext YtDlpUpdateResult.Skipped
+            val versionIsStale = installedVersion.isOlderThanWarningThreshold(now)
+            val intervalMs = settings.ytDlpUpdateIntervalDays.value
+                .coerceAtLeast(1)
+                .toLong() * DAY_MILLIS
+            val regularUpdateDue = settings.ytDlpLastUpdate <= 0L ||
+                    now - settings.ytDlpLastUpdate >= intervalMs
+            val staleVersionRetryDue = versionIsStale &&
+                    (settings.ytDlpLastUpdate <= 0L ||
+                            now - settings.ytDlpLastUpdate >= STALE_VERSION_RETRY_INTERVAL_MILLIS)
+            val isEnabled = settings.ytDlpAutoUpdate.value || installedVersion.isBlank()
 
-        performUpdate()
+            if (!isEnabled) return@withLock YtDlpUpdateResult.Skipped
+            if (!regularUpdateDue && !staleVersionRetryDue) {
+                return@withLock YtDlpUpdateResult.Skipped
+            }
+            if (!isDownloaderIdle()) return@withLock YtDlpUpdateResult.Skipped
+            // A stale extractor can break downloads even on mobile data, so refresh it
+            // before a queued task starts. Routine checks remain Wi-Fi only.
+            if (!versionIsStale && isActiveNetworkMetered()) {
+                return@withLock YtDlpUpdateResult.Skipped
+            }
+
+            performUpdateLocked()
+        }
     }
 
     /** Manual "Update yt-dlp" action; ignores the interval/network gates. */
     suspend fun updateNow(): YtDlpUpdateResult = withContext(Dispatchers.IO) {
-        performUpdate()
+        updateMutex.withLock { performUpdateLocked() }
     }
 
-    private suspend fun performUpdate(): YtDlpUpdateResult {
+    private suspend fun performUpdateLocked(): YtDlpUpdateResult {
         return try {
             val status = engine.update(settings.ytDlpUpdateChannel.value.toYoutubeDlChannel())
-            if (status == YoutubeDL.UpdateStatus.DONE) {
-                engine.version()?.let { settings.ytDlpVersion = it }
-            } else if (settings.ytDlpVersion.isBlank()) {
-                engine.version()?.let { settings.ytDlpVersion = it }
-            }
-            settings.ytDlpLastUpdate = System.currentTimeMillis()
-
+                ?: return YtDlpUpdateResult.Failed("yt-dlp updater returned no result")
+            engine.version()?.takeIf { it.isNotBlank() }?.let { settings.ytDlpVersion = it }
             when (status) {
-                YoutubeDL.UpdateStatus.DONE ->
+                YoutubeDL.UpdateStatus.DONE -> {
+                    settings.ytDlpLastUpdate = System.currentTimeMillis()
                     YtDlpUpdateResult.Updated(settings.ytDlpVersion)
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE ->
+                }
+
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> {
+                    settings.ytDlpLastUpdate = System.currentTimeMillis()
                     YtDlpUpdateResult.AlreadyUpToDate(settings.ytDlpVersion)
-                else -> YtDlpUpdateResult.AlreadyUpToDate(settings.ytDlpVersion)
+                }
+
+                else -> YtDlpUpdateResult.Failed("yt-dlp updater returned status $status")
             }
         } catch (throwable: Throwable) {
             YtDlpUpdateResult.Failed(throwable.message ?: throwable::class.java.simpleName)
@@ -85,6 +112,17 @@ class YtDlpUpdater(
         }
     }
 
+    private fun String.isOlderThanWarningThreshold(now: Long): Boolean {
+        val dateText = VERSION_DATE_PREFIX.find(this)?.groupValues?.getOrNull(1)
+            ?: return false
+        val versionDate = runCatching {
+            SimpleDateFormat("yyyy.MM.dd", Locale.US).apply {
+                isLenient = false
+            }.parse(dateText)?.time
+        }.getOrNull() ?: return false
+        return now - versionDate >= STALE_VERSION_AGE_MILLIS
+    }
+
     private fun YtDlpUpdateChannel.toYoutubeDlChannel(): YoutubeDL.UpdateChannel =
         when (this) {
             YtDlpUpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
@@ -93,6 +131,9 @@ class YtDlpUpdater(
 
     private companion object {
         const val DAY_MILLIS = 24L * 60L * 60L * 1000L
+        const val STALE_VERSION_AGE_MILLIS = 90L * DAY_MILLIS
+        const val STALE_VERSION_RETRY_INTERVAL_MILLIS = DAY_MILLIS
+        val VERSION_DATE_PREFIX = Regex("^(\\d{4}\\.\\d{2}\\.\\d{2})")
     }
 }
 

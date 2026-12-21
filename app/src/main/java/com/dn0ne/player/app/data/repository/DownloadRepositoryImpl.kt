@@ -11,6 +11,8 @@ import com.dn0ne.player.app.data.download.DownloadRequestFactory
 import com.dn0ne.player.app.data.download.MediaStorePublisher
 import com.dn0ne.player.app.data.download.PublishedAudio
 import com.dn0ne.player.app.data.download.YtDlpEngine
+import com.dn0ne.player.app.data.download.YtDlpUpdater
+import com.dn0ne.player.app.data.download.YtDlpUpdateResult
 import com.dn0ne.player.app.data.OpusTagEditor
 import com.dn0ne.player.app.data.local.history.DownloadHistoryEntry
 import com.dn0ne.player.app.data.local.history.DownloadHistoryStatus
@@ -78,6 +80,7 @@ import kotlinx.serialization.json.Json
 class DownloadRepositoryImpl(
     context: Context,
     private val engine: YtDlpEngine,
+    private val ytDlpUpdater: YtDlpUpdater,
     private val youtubeProvider: YoutubeProvider,
     private val mediaStorePublisher: MediaStorePublisher,
     private val notifications: DownloadNotifications,
@@ -385,6 +388,23 @@ class DownloadRepositoryImpl(
     /** Fills the free slots, prioritizing ready downloads over info fetching. */
     private suspend fun schedule() {
         scheduleMutex.withLock {
+            if (countRunning() == 0 && _tasks.value.values.any { state ->
+                    state.downloadState == DownloadState.Idle ||
+                            state.downloadState == DownloadState.ReadyWithInfo
+                }
+            ) {
+                when (val updateResult = ytDlpUpdater.autoUpdateIfNeeded {
+                    countRunning() == 0
+                }) {
+                    is YtDlpUpdateResult.Failed -> Log.w(
+                        TAG,
+                        "Automatic yt-dlp refresh before download failed: ${updateResult.message}",
+                    )
+
+                    else -> Unit
+                }
+            }
+
             while (countRunning() < MAX_CONCURRENCY) {
                 val next = _tasks.value.entries
                     .filter { (_, state) ->

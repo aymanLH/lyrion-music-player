@@ -384,7 +384,7 @@
     <string name="yt_dlp_update_failed">Update failed: %1$s</string>
     <string name="yt_dlp_update_skipped">Update skipped</string>
     <string name="auto_update_yt_dlp">Auto-update yt-dlp</string>
-    <string name="auto_update_yt_dlp_explain">Update when the app starts and the download queue is idle</string>
+    <string name="auto_update_yt_dlp_explain">Check at startup and refresh an outdated version before downloading</string>
     <string name="update_channel">Update channel</string>
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_nightly">Nightly</string>

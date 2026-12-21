@@ -1,9 +1,11 @@
 package com.dn0ne.player
 
 import android.app.Application
+import android.util.Log
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
+import com.dn0ne.player.app.data.download.YtDlpUpdateResult
 import com.dn0ne.player.app.data.download.YtDlpUpdater
 import com.dn0ne.player.app.data.repository.DownloadRepository
 import com.dn0ne.player.app.di.playerModule
@@ -46,11 +48,18 @@ class PlayerApp : Application(), SingletonImageLoader.Factory {
                 // Wait for the persisted queue to finish restoring; otherwise the idle
                 // check below always sees "recovery pending" and skips the update.
                 downloadRepository.awaitRecovery()
-                koin.get<YtDlpUpdater>().autoUpdateIfNeeded {
+                val updateResult = koin.get<YtDlpUpdater>().autoUpdateIfNeeded {
                     // Do not update the engine while pending work is waiting for UI resume.
                     !downloadRepository.hasUnfinishedTasks()
                 }
+                if (updateResult is YtDlpUpdateResult.Failed) {
+                    Log.w(TAG, "Automatic yt-dlp update failed: ${updateResult.message}")
+                }
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "PlayerApp"
     }
 }

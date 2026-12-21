@@ -15,13 +15,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 fun Modifier.pressScale(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.94f,
+    dampingRatio: Float = 0.68f,
+    stiffness: Float = Spring.StiffnessMediumLow,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = dampingRatio,
+            stiffness = stiffness,
         ),
         label = "press-scale",
     )

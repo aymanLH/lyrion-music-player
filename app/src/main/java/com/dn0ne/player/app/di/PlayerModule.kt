@@ -80,6 +80,7 @@ val playerModule = module {
         DownloadRepositoryImpl(
             context = androidContext(),
             engine = get(),
+            ytDlpUpdater = get(),
             youtubeProvider = get(),
             mediaStorePublisher = get(),
             notifications = get(),
